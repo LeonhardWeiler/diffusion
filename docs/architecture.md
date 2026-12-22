@@ -69,6 +69,12 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - The tag of an entry is its folder, for now. Only `tagOf` and `tagged` know that. A tag exists as long as an entry has it.
 - A new tag moves the file, one rename per entry. Renaming a tag to an existing one merges them.
   Interrupted halfway, some entries keep the old tag and nothing is lost; a note never replaces another one of the same name.
+- A task is a front matter head with `task: open` or `task: done`, and `due: 2026-12-23` or `due: 2026-12-23 10:00`.
+  Only files that need it have one. Lines the app does not know are kept, and such a head stays visible;
+  only a head it understands completely is hidden, also in the large editor.
+- A date in the text is offered, never applied. The due date of an open task moves only when the date in the text itself changed,
+  so a corrected typo does not overwrite a date picked by hand.
+- Ticking off or dating rewrites the one file like any edit, through `startWrite`.
 - `NoteIndex` holds no text, `StreamViewModel` holds the first 2000 bytes of every note, read newest first.
 - Undated files appear only once git said when they came, so nothing jumps.
 - The half-written message lives in `.git/diffusion-draft`, so it is neither synced nor backed up.

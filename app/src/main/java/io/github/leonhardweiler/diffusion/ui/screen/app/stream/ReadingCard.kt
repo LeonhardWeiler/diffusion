@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,8 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
+import io.github.leonhardweiler.diffusion.data.index.Task
+import io.github.leonhardweiler.diffusion.data.index.newDueIn
 import io.github.leonhardweiler.diffusion.data.index.tagOf
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import io.github.leonhardweiler.diffusion.ui.screen.app.edit.GenericTextField
@@ -64,12 +67,12 @@ internal fun ReadingCard(
     onClose: () -> Unit,
     onExpand: () -> Unit,
 ) {
-    var isPicking by rememberSaveable { mutableStateOf(false) }
+    var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
 
     // a new tag moves the file, and the text stays open
     val openedAt = remember { relativePath }
 
-    BackHandler { if (isPicking) isPicking = false else onClose() }
+    BackHandler { if (picker != null) picker = null else onClose() }
 
     Box(
         modifier = Modifier
@@ -92,25 +95,64 @@ internal fun ReadingCard(
                 color = entryColor(tagOf(relativePath)),
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
-                Column {
-                    CardBar(relativePath, vm, onTagClick = { isPicking = !isPicking }, onClose, onExpand)
+                val formats = rememberEntryFormats()
+                val task = textVM.task.value
 
-                    if (isPicking) {
-                        fun move(moves: Map<String, String>) {
-                            isPicking = false
-                            textVM.moveWith({ vm.retag(moves) }, onMoved)
+                fun setTask(new: Task?) {
+                    picker = null
+                    textVM.setTask(new)
+                    vm.taskChanged(relativePath, before = task, new)
+                }
+
+                Column {
+                    CardBar(
+                        relativePath = relativePath,
+                        vm = vm,
+                        formats = formats,
+                        task = task,
+                        onTask = ::setTask,
+                        onPicker = { new -> picker = new.takeIf { it != picker } },
+                        onClose = onClose,
+                        onExpand = onExpand,
+                    )
+
+                    when (picker) {
+                        Picker.Tag -> {
+                            fun move(moves: Map<String, String>) {
+                                picker = null
+                                textVM.moveWith({ vm.retag(moves) }, onMoved)
+                            }
+
+                            TagPicker(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                current = tagOf(relativePath),
+                                tags = vm.tags.collectAsState().value,
+                                onPick = { move(vm.retagging(relativePath, it)) },
+                                onRename = { tag, newTag -> move(vm.renaming(tag, newTag)) },
+                            )
                         }
 
-                        TagPicker(
+                        Picker.Due -> if (task != null) DuePicker(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            current = tagOf(relativePath),
-                            tags = vm.tags.collectAsState().value,
-                            onPick = { move(vm.retagging(relativePath, it)) },
-                            onRename = { tag, newTag -> move(vm.renaming(tag, newTag)) },
+                            due = task.due,
+                            onPick = { setTask(task.copy(due = it)) },
                         )
+
+                        null -> {}
                     }
 
-                    CardText(textVM, hasFocus = !isPicking, Modifier.weight(1f, fill = false))
+                    CardText(textVM, hasFocus = picker == null, Modifier.weight(1f, fill = false))
+
+                    if (task == null) {
+                        val due by remember(textVM, formats) {
+                            derivedStateOf { newDueIn(textVM.openedText, textVM.content.text, formats.now) }
+                        }
+                        due?.let {
+                            Box(modifier = Modifier.padding(start = 4.dp, bottom = 16.dp)) {
+                                DueOffer(it, formats, isAccepted = false) { _ -> setTask(Task(due = it)) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -121,12 +163,14 @@ internal fun ReadingCard(
 private fun CardBar(
     relativePath: String,
     vm: StreamViewModel,
-    onTagClick: () -> Unit,
+    formats: EntryFormats,
+    task: Task?,
+    onTask: (Task?) -> Unit,
+    onPicker: (Picker) -> Unit,
     onClose: () -> Unit,
     onExpand: () -> Unit,
 ) {
     val rows by vm.rows.collectAsState()
-    val formats = rememberEntryFormats()
 
     val written = remember(rows, relativePath) {
         rows.firstNotNullOfOrNull { row ->
@@ -138,11 +182,20 @@ private fun CardBar(
     }
 
     Row(
-        modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp),
+        modifier = Modifier.padding(start = if (task == null) 16.dp else 0.dp, top = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.weight(1f)) {
-            EntryMeta(tagOf(relativePath), date, onTagClick)
+        task?.let { DoneBox(it, onTask) }
+
+        Box(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+            EntryMeta(
+                written = date,
+                task = task,
+                tag = tagOf(relativePath),
+                formats = formats,
+                onDueClick = { onPicker(Picker.Due) },
+                onTagClick = { onPicker(Picker.Tag) },
+            )
         }
 
         IconButton(onClick = onExpand) {

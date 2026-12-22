@@ -23,6 +23,7 @@ data class Entry(
     val title: String?,
     val text: String,
     val isNote: Boolean,
+    val task: Task? = null,
 ) {
     val tag: String? get() = tagOf(relativePath)
     val day: LocalDate get() = written.at.toLocalDate()
@@ -112,7 +113,8 @@ fun writtenAt(millis: Long, zone: ZoneId = ZoneId.systemDefault()) =
 fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
     if (head == null) return Entry(header.relativePath, written, title = header.fileName, text = "", isNote = false)
 
-    val text = head.trim()
+    val task = taskOf(head)
+    val text = splitHead(head).second.trim()
     val firstLine = text.lineSequence().first()
 
     if (firstLine.startsWith("# ")) return Entry(
@@ -121,6 +123,7 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
         title = firstLine.removePrefix("# ").trim(),
         text = text.removePrefix(firstLine).trim(),
         isNote = true,
+        task = task,
     )
 
     val ownName = datedName.matchEntire(header.nameWithoutExtension())
@@ -133,6 +136,7 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
         title = ownName.takeUnless { it.isEmpty() || it.all(Char::isDigit) },
         text = text,
         isNote = true,
+        task = task,
     )
 }
 

@@ -106,15 +106,31 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
     suspend fun openNote(relativePath: String): Note? = withContext(Dispatchers.IO) {
         lastWrite?.join()
         index.state.first { it.reads > 0 }
+        load(relativePath)
+    }
 
+    private fun load(relativePath: String): Note? {
         val file = NodeFs.File.fromPath(repoPath, relativePath)
 
         if (file.exist() && file.fileSize() > LIMIT_FILE_SIZE) {
             complain(R.string.error_note_too_large, file.fullName)
-            return@withContext null
+            return null
         }
 
-        index.loadNote(relativePath) ?: null.also { complain(R.string.error_note_not_found) }
+        return index.loadNote(relativePath) ?: null.also { complain(R.string.error_note_not_found) }
+    }
+
+    /** For a note that nobody types in. An open one belongs to its editor. */
+    suspend fun changeNote(relativePath: String, change: (String) -> String): Result<Unit> = locker.withLock {
+        val note = toResult { load(relativePath) }.orComplain(R.string.error_note_not_found)
+            .getOrElse { return@withLock failure(it) }
+            ?: return@withLock failure(Exception("not loaded"))
+
+        update {
+            writeNote(
+                note.copy(content = change(note.content), lastModifiedTimeMillis = Instant.now().toEpochMilli())
+            )
+        }
     }
 
     /** Saves [note], typed on top of [base], next to what a sync wrote since, and returns what the file holds. */
