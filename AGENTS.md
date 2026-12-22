@@ -12,7 +12,7 @@ If a rule here fights the task, say so and get sign-off before breaking it.
 ```bash
 just check                                               # what CI runs
 ./gradlew testDebugUnitTest --tests '*PlatformTest*'     # one test class
-./gradlew :app:generateBaselineProfile                   # needs a phone with a repository set up
+./gradlew :app:generateBaselineProfile                   # emulator only, unplug the phone: see Build in docs/architecture.md
 ```
 
 Compiler and lint warnings fail the build. Fix the cause; an exception is scoped to its one place.
