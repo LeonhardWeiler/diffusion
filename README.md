@@ -26,7 +26,9 @@ Diffusion is an Android app primarily designed for taking notes and syncing them
 
 ## Android signing certificate SHA-256:
 
-71:9D:ED:3C:0C:A8:2E:7B:3C:28:CD:50:78:16:C7:67:04:62:8B:03:49:DE:BB:55:FC:FD:20:94:5C:49:FF:21
+6C:ED:08:C2:D0:4F:89:95:47:B5:9B:13:2D:D7:05:7B:E4:00:78:2C:70:D6:28:3C:B5:BD:2A:FA:3D:B7:6E:8B
+
+Version 1.0 was signed with another key, which is lost. Uninstall it before installing a newer version; the notes stay, but settings and ssh keys have to be set up again.
 
 ## Why
 
