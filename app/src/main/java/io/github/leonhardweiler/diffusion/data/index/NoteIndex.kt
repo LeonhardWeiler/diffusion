@@ -118,10 +118,6 @@ class NoteIndex {
         )
     }
 
-    fun removeNoteAt(relativePath: String) = update { state ->
-        state.copy(notes = state.notes - relativePath)
-    }
-
     fun removeNotesAt(relativePaths: List<String>) = update { state ->
         state.copy(notes = state.notes - relativePaths.toSet())
     }

@@ -11,7 +11,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.data.index.Note
-import io.github.leonhardweiler.diffusion.helper.UiHelper
 import io.github.leonhardweiler.diffusion.manager.RepoSession
 import io.github.leonhardweiler.diffusion.manager.StorageManager
 import io.github.leonhardweiler.diffusion.ui.viewmodel.viewModelFactory
@@ -37,6 +36,7 @@ internal fun saveDelayMillis(length: Int): Long {
 }
 
 open class TextVM() : ViewModel() {
+    @Volatile
     lateinit var previousNote: Note
         private set
 
@@ -84,7 +84,6 @@ open class TextVM() : ViewModel() {
     private val repo: RepoSession = MyApp.appModule.activeRepo
 
     private val storageManager: StorageManager = repo.storageManager
-    private val uiHelper: UiHelper = MyApp.appModule.uiHelper
     private val appScope = MyApp.appModule.appScope
     val prefs = MyApp.appModule.appPreferences
 
@@ -100,8 +99,10 @@ open class TextVM() : ViewModel() {
         val restored = isOpenedNoteTheSame()
 
         storageManager.startWrite {
-            storageManager.updateNote(new = note, previous = previous)
-                .onFailure { uiHelper.makeToast(it.message) }
+            storageManager.updateNote(note).onFailure {
+                // still unsaved, so leaving the note tries again
+                if (previousNote === note) previousNote = previous
+            }
 
             if (restored) storageManager.refreshChangeState()
         }

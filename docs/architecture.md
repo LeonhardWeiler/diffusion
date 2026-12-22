@@ -48,6 +48,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   The list is re-sorted only where nobody sees it (`GridViewModel.resort`, `sortDates`):
   folder change, search start/end, `ON_STOP` (not `ON_START`), full reads.
 - Only `StorageManager` mutates the index, under its `Mutex`. It writes files first, index second.
+  A note is written to `.git/diffusion-write` and moved over the old one, so a crash leaves the old text or the new one.
   `GitManager` holds a second `Mutex` around every JGit call.
 - A note's date is its file mtime. `applyCommitTimestamps` stamps files after clone and pull
   (only what the pull wrote) and writes the new times into the git index too.

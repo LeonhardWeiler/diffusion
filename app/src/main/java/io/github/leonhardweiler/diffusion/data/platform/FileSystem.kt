@@ -6,9 +6,16 @@ import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.helper.removeFirstAndLastSlash
 import io.github.leonhardweiler.diffusion.ui.model.FileExtension
 import io.github.leonhardweiler.diffusion.utils.toResult
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardOpenOption.CREATE
+import java.nio.file.StandardOpenOption.TRUNCATE_EXISTING
+import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.FileTime
 import kotlin.Result.Companion.failure
 import kotlin.Result.Companion.success
@@ -16,7 +23,7 @@ import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
 import kotlin.io.path.createParentDirectories
-import kotlin.io.path.deleteExisting
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.extension
@@ -24,6 +31,7 @@ import kotlin.io.path.fileSize
 import kotlin.io.path.forEachDirectoryEntry
 import kotlin.io.path.getLastModifiedTime
 import kotlin.io.path.isDirectory
+import kotlin.io.path.isExecutable
 import kotlin.io.path.isHidden
 import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.listDirectoryEntries
@@ -31,7 +39,6 @@ import kotlin.io.path.name
 import kotlin.io.path.pathString
 import kotlin.io.path.readText
 import kotlin.io.path.setLastModifiedTime
-import kotlin.io.path.writeText
 
 private const val TAG = "FileSystem"
 
@@ -77,7 +84,7 @@ sealed class NodeFs(
         }
 
         override fun delete(): Result<Unit> {
-            return toResult { pathFs.deleteExisting() }
+            return toResult { pathFs.deleteIfExists() }
         }
 
         override fun create(): Result<Unit> {
@@ -87,8 +94,15 @@ sealed class NodeFs(
             }
         }
 
-        fun write(text: String): Result<Unit> {
-            return toResult { pathFs.writeText(text) }
+        /** Through [temp], which has to be on the same file system: a reader sees the old text or the new one. */
+        fun write(text: String, temp: File): Result<Unit> = toResult {
+            FileChannel.open(temp.pathFs, CREATE, WRITE, TRUNCATE_EXISTING).use { channel ->
+                val bytes = ByteBuffer.wrap(text.toByteArray())
+                while (bytes.hasRemaining()) channel.write(bytes)
+                channel.force(true)
+            }
+            if (pathFs.isExecutable()) temp.pathFs.toFile().setExecutable(true)
+            Files.move(temp.pathFs, pathFs, ATOMIC_MOVE, REPLACE_EXISTING)
         }
 
         fun setLastModifiedTime(timeMillis: Long): Result<Unit> {
