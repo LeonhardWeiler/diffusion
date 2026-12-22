@@ -5,7 +5,6 @@ import io.github.leonhardweiler.diffusion.manager.git.UnresolvedConflictExceptio
 import io.github.leonhardweiler.diffusion.manager.git.commitAll
 import io.github.leonhardweiler.diffusion.manager.git.currentBranch
 import io.github.leonhardweiler.diffusion.manager.git.lastCommit
-import io.github.leonhardweiler.diffusion.manager.git.pull
 import io.github.leonhardweiler.diffusion.manager.git.push
 import io.github.leonhardweiler.diffusion.manager.git.setRemoteUrl
 import io.github.leonhardweiler.diffusion.manager.withoutMessages
@@ -29,7 +28,7 @@ class GitRemoteTest : GitFixture() {
         push(git, null)
 
         val other = workingRepo("there")
-        pull(other, null, author)
+        pull(other)
 
         assertEquals("one", other.read("note.md"))
         other.close()
@@ -42,14 +41,14 @@ class GitRemoteTest : GitFixture() {
         push(git, null)
 
         val other = workingRepo("there")
-        pull(other, null, author)
+        pull(other)
         val before = lastCommit(other.repository)
 
         git.write("note.md", "two")
         commitAll(git, author, "fallback")
         push(git, null)
 
-        pull(other, null, author)
+        pull(other)
 
         assertEquals("two", other.read("note.md"))
         assertEquals(lastCommit(git.repository), lastCommit(other.repository))
@@ -65,7 +64,7 @@ class GitRemoteTest : GitFixture() {
         push(git, null)
 
         val other = workingRepo("there")
-        pull(other, null, author)
+        pull(other)
 
         other.write("theirs.md", "theirs")
         commitAll(other, author, "fallback")
@@ -73,7 +72,7 @@ class GitRemoteTest : GitFixture() {
 
         git.write("mine.md", "mine")
         commitAll(git, author, "fallback")
-        pull(git, null, author)
+        pull(git)
 
         assertEquals("theirs", git.read("theirs.md"))
         assertEquals("mine", git.read("mine.md"))
@@ -86,7 +85,7 @@ class GitRemoteTest : GitFixture() {
     fun aRepositoryWithNothingCommittedSyncsWithoutSayingAnything() {
         assertNull(lastCommit(git.repository))
 
-        pull(git, null, author)
+        pull(git)
         push(git, null)
 
         assertNull(remote.repository.resolve("${Constants.R_HEADS}main"))
@@ -113,7 +112,7 @@ class GitRemoteTest : GitFixture() {
         assertEquals("notes", currentBranch(theirs.repository))
         assertNotNull(remote.repository.resolve("${Constants.R_HEADS}notes"))
 
-        pull(git, null, author)
+        pull(git)
         assertNull(lastCommit(git.repository))
 
         theirs.close()
@@ -126,7 +125,7 @@ class GitRemoteTest : GitFixture() {
         push(git, null)
 
         val other = workingRepo("there")
-        pull(other, null, author)
+        pull(other)
         other.write("note.md", "theirs")
         commitAll(other, author, "fallback")
         push(other, null)
@@ -145,7 +144,7 @@ class GitRemoteTest : GitFixture() {
         push(git, null)
 
         val other = workingRepo("there")
-        pull(other, null, author)
+        pull(other)
         other.write("note.md", "theirs\n")
         commitAll(other, author, "fallback")
         push(other, null)
@@ -153,7 +152,7 @@ class GitRemoteTest : GitFixture() {
         git.write("note.md", "mine\n")
         commitAll(git, author, "fallback")
 
-        val conflict = assertFailsWith<MergeConflictException> { pull(git, null, author) }
+        val conflict = assertFailsWith<MergeConflictException> { pull(git) }
         assertEquals(listOf("note.md"), conflict.paths)
 
         val text = git.read("note.md")
@@ -174,7 +173,7 @@ class GitRemoteTest : GitFixture() {
         assertEquals(2, git.headParents())
 
         push(git, null)
-        pull(git, null, author)
+        pull(git)
         assertEquals("mine and theirs\n", git.read("note.md"))
         other.close()
     }
@@ -192,7 +191,7 @@ class GitRemoteTest : GitFixture() {
     fun aFailedPullIsLoggedWithoutTheRemoteUrl() {
         setRemoteUrl(git, "/missing/secret-notes.git")
 
-        val failure = assertFailsWith<Exception> { pull(git, null, author) }
+        val failure = assertFailsWith<Exception> { pull(git) }
 
         assertContains(failure.stackTraceToString(), "secret-notes")
         assertFalse("secret-notes" in withoutMessages(failure))

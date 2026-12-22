@@ -10,11 +10,13 @@ import io.github.leonhardweiler.diffusion.manager.git.UnresolvedConflictExceptio
 import io.github.leonhardweiler.diffusion.manager.git.applyCommitTimestamps
 import io.github.leonhardweiler.diffusion.manager.git.cloneRepository
 import io.github.leonhardweiler.diffusion.manager.git.commitAll
+import io.github.leonhardweiler.diffusion.manager.git.fetch
 import io.github.leonhardweiler.diffusion.manager.git.isChange
+import io.github.leonhardweiler.diffusion.manager.git.isUnmerged
 import io.github.leonhardweiler.diffusion.manager.git.isUnpushed
 import io.github.leonhardweiler.diffusion.manager.git.lastCommit
+import io.github.leonhardweiler.diffusion.manager.git.mergeFetched
 import io.github.leonhardweiler.diffusion.manager.git.openRepository
-import io.github.leonhardweiler.diffusion.manager.git.pull
 import io.github.leonhardweiler.diffusion.manager.git.push
 import io.github.leonhardweiler.diffusion.manager.git.remoteUrl
 import io.github.leonhardweiler.diffusion.manager.git.setRemoteUrl
@@ -34,20 +36,28 @@ import kotlin.Result.Companion.success
 class GitManager(private val context: Context, private val uiHelper: UiHelper) {
     companion object {
         private const val TAG = "GitManager"
+        private const val FALLBACK_MESSAGE = "Sync from Diffusion"
     }
 
     private val locker = Mutex()
+
+    /** Fetch and push hold only this one, so a slow remote stops nothing else. */
+    private val networkLocker = Mutex()
 
     @Volatile
     var isRepoInitialized = false
         private set
 
+    @Volatile
     private var git: Git? = null
 
     private fun requireGit(): Git =
         git ?: throw GitException(GitExceptionType.RepoNotInit)
 
-    private suspend fun <T> safelyAccessGit(f: suspend () -> T): Result<T> = locker.withLock {
+    private suspend fun <T> safelyAccessGit(
+        lock: Mutex = locker,
+        f: suspend () -> T
+    ): Result<T> = lock.withLock {
         withContext(Dispatchers.IO) {
             try {
                 GitEnvironment.install(context.filesDir)
@@ -137,23 +147,21 @@ class GitManager(private val context: Context, private val uiHelper: UiHelper) {
         }
     }
 
-    suspend fun commitAll(author: GitAuthor, fallbackMessage: String): Result<Unit> =
-        safelyAccessGit {
-            Log.d(TAG, "commit all: ${author.name}")
-            val git = requireGit()
+    suspend fun commitAll(author: GitAuthor): Result<Unit> = safelyAccessGit {
+        Log.d(TAG, "commit all")
+        commitChanges(requireGit(), author)
+    }
 
-            if (!changed(git)) {
-                Log.d(TAG, "nothing to commit")
-                return@safelyAccessGit
-            }
+    private fun commitChanges(git: Git, author: GitAuthor) {
+        if (!changed(git)) return
 
-            try {
-                commitAll(git, author, fallbackMessage)
-            } catch (e: Exception) {
-                if (e is UnresolvedConflictException || e is GitException) throw e
-                throw GitException(uiHelper.getString(R.string.error_commit_repo, detail(e)))
-            }
+        try {
+            commitAll(git, author, FALLBACK_MESSAGE)
+        } catch (e: Exception) {
+            if (e is UnresolvedConflictException || e is GitException) throw e
+            throw GitException(uiHelper.getString(R.string.error_commit_repo, detail(e)))
         }
+    }
 
     suspend fun hasLocalChanges(): Result<Boolean> = safelyAccessGit {
         val git = requireGit()
@@ -171,7 +179,7 @@ class GitManager(private val context: Context, private val uiHelper: UiHelper) {
         signature(requireGit().repository)
     }.getOrNull()?.let { GitAuthor(name = it.first, email = it.second) }
 
-    suspend fun push(cred: Cred?): Result<Unit> = safelyAccessGit {
+    suspend fun push(cred: Cred?): Result<Unit> = safelyAccessGit(networkLocker) {
         Log.d(TAG, "push")
         val git = requireGit()
 
@@ -183,14 +191,30 @@ class GitManager(private val context: Context, private val uiHelper: UiHelper) {
         }
     }
 
-    suspend fun pull(cred: Cred?, author: GitAuthor): Result<Unit> = safelyAccessGit {
-        Log.d(TAG, "pull")
+    suspend fun fetch(cred: Cred?): Result<Unit> = safelyAccessGit(networkLocker) {
+        Log.d(TAG, "fetch")
         val git = requireGit()
 
         try {
-            pull(git, cred, author)
+            fetch(git, cred)
         } catch (e: Exception) {
-            if (isNetworkFailure(e) || e is MergeConflictException) throw e
+            if (isNetworkFailure(e)) throw e
+            throw GitException(uiHelper.getString(R.string.error_pull_repo, detail(e)))
+        }
+    }
+
+    /** Commits first: a note may have been written while the fetch was running. */
+    suspend fun mergeFetched(author: GitAuthor): Result<Unit> = safelyAccessGit {
+        Log.d(TAG, "merge")
+        val git = requireGit()
+        if (!isUnmerged(git)) return@safelyAccessGit
+
+        commitChanges(git, author)
+
+        try {
+            mergeFetched(git, author)
+        } catch (e: Exception) {
+            if (e is MergeConflictException) throw e
             throw GitException(uiHelper.getString(R.string.error_pull_repo, detail(e)))
         }
     }
@@ -206,13 +230,11 @@ class GitManager(private val context: Context, private val uiHelper: UiHelper) {
         }
     }
 
-    private fun closeRepoWithoutLock() {
-        git?.close()
-        git = null
-        isRepoInitialized = false
-    }
-
-    suspend fun closeRepo() = safelyAccessGit {
-        closeRepoWithoutLock()
+    suspend fun closeRepo() = networkLocker.withLock {
+        safelyAccessGit {
+            git?.close()
+            git = null
+            isRepoInitialized = false
+        }
     }
 }

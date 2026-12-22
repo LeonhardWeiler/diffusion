@@ -5,6 +5,8 @@ import io.github.leonhardweiler.diffusion.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.Result.Companion.failure
 import kotlin.Result.Companion.success
 
@@ -14,15 +16,16 @@ private const val RETRY_AFTER_NETWORK_FAILURE_MS = 1_500L
 
 /**
  * The half of a repository that reaches the network: commit, pull, push, and
- * the state the cloud button reads. Run under [StorageManager]'s lock, which is
- * why it takes what it needs from the write path as two calls rather than
- * reaching for it.
+ * the state the cloud button reads. It holds [files], the lock every note write
+ * takes, only while it touches the working tree, never while it waits for the
+ * network.
  */
 internal class RepoSync(
     private val repo: RepoSession,
     private val env: RepoEnvironment,
+    private val files: Mutex,
     private val refreshLocalChanges: suspend () -> Unit,
-    private val rebuildIndex: suspend () -> Result<Unit>,
+    private val rebuildIndex: suspend () -> Unit,
 ) {
     private val gitManager: GitManager get() = repo.gitManager
 
@@ -50,10 +53,7 @@ internal class RepoSync(
 
         this.announceErrors = announceErrors
 
-        gitManager.commitAll(
-            repo.gitAuthor(),
-            fallbackMessage = "Sync from Diffusion"
-        ).onFailure { err ->
+        files.withLock { gitManager.commitAll(repo.gitAuthor()) }.onFailure { err ->
             fail(err.message)
             return failure(err)
         }
@@ -65,8 +65,6 @@ internal class RepoSync(
         var hasRemote = repo.remoteUrl().isNotEmpty()
         val cred = repo.cred()
         var isError = false
-
-        var pulledFiles = false
 
         if (hasRemote && !env.awaitOnline(!announceErrors && repo.prefs.syncOnlyOnWifi.get())) {
             hasRemote = false
@@ -83,32 +81,19 @@ internal class RepoSync(
         if (hasRemote) {
             _state.emit(SyncState.Pull)
 
-            var pulled = gitManager.pull(cred, repo.gitAuthor())
+            var fetched = gitManager.fetch(cred)
 
             // the system reports a validated network a moment before this
             // process can resolve a name, so one more try after a breath
-            if (pulled.isNetworkFailure()) {
-                Log.d(TAG, "pull: no network yet, trying once more")
+            if (fetched.isNetworkFailure()) {
+                Log.d(TAG, "fetch: no network yet, trying once more")
                 delay(RETRY_AFTER_NETWORK_FAILURE_MS)
-                pulled = gitManager.pull(cred, repo.gitAuthor())
+                fetched = gitManager.fetch(cred)
             }
 
-            pulled.onSuccess {
-                pulledFiles = true
-            }.onFailure { err ->
+            fetched.fold({ merge() }, { failure(it) }).onFailure { err ->
                 isError = true
-                pulledFiles = err is GitException && err.type == GitExceptionType.MergeConflict
                 reportFailure(err)
-            }
-        }
-
-        // only a pull writes the working tree — a conflict among it, since that
-        // is written into the notes without HEAD moving — and only the
-        // repository on screen has a list worth reading it for
-        if (pulledFiles && repo.showsItsNotes) {
-            rebuildIndex().onFailure { err ->
-                fail(err.message)
-                return failure(err)
             }
         }
 
@@ -136,6 +121,17 @@ internal class RepoSync(
         }
 
         return success(Unit)
+    }
+
+    private suspend fun merge(): Result<Unit> = files.withLock {
+        gitManager.mergeFetched(repo.gitAuthor()).also { merged ->
+            // a conflict is written into the notes too
+            val err = merged.exceptionOrNull()
+            val wroteNotes = err == null ||
+                    err is GitException && err.type == GitExceptionType.MergeConflict
+
+            if (wroteNotes && repo.showsItsNotes) rebuildIndex()
+        }
     }
 
     private suspend fun fail(message: String?) {

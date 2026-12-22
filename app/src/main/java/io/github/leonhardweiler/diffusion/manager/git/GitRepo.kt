@@ -107,10 +107,24 @@ internal fun isUnpushed(git: Git): Boolean {
     if (remoteUrl(repo).isNullOrEmpty()) return false
 
     val head = repo.resolve(Constants.HEAD) ?: return false
-    val pushed = repo.resolve("${Constants.R_REMOTES}$REMOTE/${currentBranch(repo)}") ?: return true
+    val remote = remoteHead(repo) ?: return true
 
-    return RevWalk(repo).use { !it.isMergedInto(it.parseCommit(head), it.parseCommit(pushed)) }
+    return !contains(repo, remote, head)
 }
+
+internal fun isUnmerged(git: Git): Boolean {
+    val repo = git.repository
+    val remote = remoteHead(repo) ?: return false
+    val head = repo.resolve(Constants.HEAD) ?: return true
+
+    return !contains(repo, head, remote)
+}
+
+private fun remoteHead(repo: Repository): ObjectId? =
+    repo.resolve("${Constants.R_REMOTES}$REMOTE/${currentBranch(repo)}")
+
+private fun contains(repo: Repository, tip: ObjectId, commit: ObjectId): Boolean =
+    RevWalk(repo).use { it.isMergedInto(it.parseCommit(commit), it.parseCommit(tip)) }
 
 internal fun commitAll(git: Git, author: GitAuthor, fallbackMessage: String) {
     val repo = git.repository
@@ -166,12 +180,7 @@ internal fun push(git: Git, cred: Cred?) {
     }
 }
 
-internal fun pull(git: Git, cred: Cred?, author: GitAuthor) {
-    val repo = git.repository
-    val branch = currentBranch(repo)
-
-    val before = repo.resolve(Constants.HEAD)
-
+internal fun fetch(git: Git, cred: Cred?) {
     git.fetch()
         .setRemote(REMOTE)
         .setRefSpecs(RefSpec("+${Constants.R_HEADS}*:${Constants.R_REMOTES}$REMOTE/*"))
@@ -179,25 +188,23 @@ internal fun pull(git: Git, cred: Cred?, author: GitAuthor) {
         .setTransportConfigCallback(SshTransportConfig(cred))
         .setTimeout(NETWORK_TIMEOUT_SECONDS)
         .call()
+}
 
-    val fetched = repo.resolve("${Constants.R_REMOTES}$REMOTE/$branch")
+internal fun mergeFetched(git: Git, author: GitAuthor) {
+    val fetched = remoteHead(git.repository) ?: return
+    val before = git.repository.resolve(Constants.HEAD)
 
-    if (fetched == null) {
-        Log.d(TAG, "pull: the remote has no $branch yet")
-        return
-    }
-
-    merge(git, branch, fetched, author)
+    merge(git, fetched, author)
 
     runCatching { datePulledNotes(git, before) }
         .onFailure { Log.e(TAG, "datePulledNotes", it) }
 }
 
-private fun merge(git: Git, branch: String, fetched: ObjectId, author: GitAuthor) {
+private fun merge(git: Git, fetched: ObjectId, author: GitAuthor) {
     val repo = git.repository
 
     if (repo.resolve(Constants.HEAD) == null) {
-        Log.d(TAG, "pull: nothing here yet, taking $branch as it is")
+        Log.d(TAG, "merge: nothing here yet, taking the remote as it is")
         git.reset().setMode(ResetCommand.ResetType.HARD).setRef(fetched.name).call()
         return
     }

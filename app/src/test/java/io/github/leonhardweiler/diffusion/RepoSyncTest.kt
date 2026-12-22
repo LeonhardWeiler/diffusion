@@ -10,7 +10,6 @@ import io.github.leonhardweiler.diffusion.manager.RepoEnvironment
 import io.github.leonhardweiler.diffusion.manager.RepoSession
 import io.github.leonhardweiler.diffusion.manager.SyncState
 import io.github.leonhardweiler.diffusion.manager.git.commitAll
-import io.github.leonhardweiler.diffusion.manager.git.pull
 import io.github.leonhardweiler.diffusion.manager.git.push
 import io.github.leonhardweiler.diffusion.manager.git.setRemoteUrl
 import kotlinx.coroutines.CompletableDeferred
@@ -20,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -96,7 +96,7 @@ class RepoSyncTest : GitFixture() {
 
     private fun readOnTheOtherSide(path: String): String {
         val other = workingRepo("reader")
-        pull(other, null, author)
+        pull(other)
         return other.read(path).also { other.close() }
     }
 
@@ -188,6 +188,36 @@ class RepoSyncTest : GitFixture() {
     }
 
     @Test
+    fun aNoteWrittenDuringTheFetchIsMergedWithWhatCameIn() = syncTest {
+        fromTheOtherSide("note.md", "theirs")
+        network.whileConnecting = { storage.createNote(note("note.md", "mine")) }
+
+        storage.syncWithRemote()
+
+        assertIs<SyncState.Error>(storage.syncState.value)
+        assertContains(git.read("note.md"), "mine")
+        assertContains(git.read("note.md"), "theirs")
+    }
+
+    @Test
+    fun aNoteWrittenDuringThePushKeepsTheDotAndGoesOutNextTime() = syncTest {
+        storage.createNote(note("first.md", "first"))
+        network.whileConnecting = {
+            if (network.attempts == 2) storage.createNote(note("second.md", "second"))
+        }
+
+        storage.syncWithRemote()
+
+        assertIs<SyncState.Ok>(storage.syncState.value)
+        assertTrue(storage.hasLocalChanges.value)
+
+        storage.syncWithRemote()
+
+        assertFalse(storage.hasLocalChanges.value)
+        assertEquals("second", readOnTheOtherSide("second.md"))
+    }
+
+    @Test
     fun aConflictKeepsBothTextsAndIsNotPushed() = syncTest {
         storage.createNote(note("note.md", "mine"))
         fromTheOtherSide("note.md", "theirs")
@@ -235,6 +265,7 @@ private class SilentUi(context: Context) : UiHelper(context) {
 private class FlakyNetwork : TransportProtocol() {
     var failures = 0
     var attempts = 0
+    var whileConnecting: suspend () -> Unit = {}
 
     override fun getName() = "flaky"
 
@@ -242,6 +273,7 @@ private class FlakyNetwork : TransportProtocol() {
 
     override fun open(uri: URIish, local: Repository, remoteName: String?): Transport {
         attempts++
+        runBlocking { whileConnecting() }
         if (failures > 0) {
             failures--
             throw TransportException(uri, "no network", UnknownHostException())

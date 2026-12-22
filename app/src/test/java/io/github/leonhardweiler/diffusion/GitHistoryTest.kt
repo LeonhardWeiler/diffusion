@@ -6,7 +6,6 @@ import io.github.leonhardweiler.diffusion.manager.git.commitAll
 import io.github.leonhardweiler.diffusion.manager.git.isChange
 import io.github.leonhardweiler.diffusion.manager.git.lastCommit
 import io.github.leonhardweiler.diffusion.manager.git.openRepository
-import io.github.leonhardweiler.diffusion.manager.git.pull
 import io.github.leonhardweiler.diffusion.manager.git.push
 import org.eclipse.jgit.lib.PersonIdent
 import java.io.File
@@ -61,7 +60,7 @@ class GitHistoryTest : GitFixture() {
         val mineWritten = git.file("mine.md").lastModified()
 
         val other = workingRepo("there")
-        pull(other, null, author)
+        pull(other)
 
         other.write("theirs.md", "theirs")
         other.add().addFilepattern(".").call()
@@ -70,7 +69,7 @@ class GitHistoryTest : GitFixture() {
         other.commit().setAuthor(ident).setCommitter(ident).setMessage("theirs").call()
         push(other, null)
 
-        pull(git, null, author)
+        pull(git)
 
         assertEquals(old * 1000, git.file("theirs.md").lastModified(), "dated by its commit")
         assertEquals(mineWritten, git.file("mine.md").lastModified(), "not touched by the pull")

@@ -22,7 +22,6 @@ class NetworkMonitor(context: Context) {
                 && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    /** Mobile data and a metered hotspot are not waited out: the sync holds the lock every note write needs. */
     suspend fun awaitOnline(wifiOnly: Boolean): Boolean =
         awaitOnline() && (!wifiOnly || connectivity?.isActiveNetworkMetered != true)
 

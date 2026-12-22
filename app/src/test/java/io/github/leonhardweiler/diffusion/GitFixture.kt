@@ -1,6 +1,8 @@
 package io.github.leonhardweiler.diffusion
 
 import io.github.leonhardweiler.diffusion.manager.git.GitEnvironment
+import io.github.leonhardweiler.diffusion.manager.git.fetch
+import io.github.leonhardweiler.diffusion.manager.git.mergeFetched
 import io.github.leonhardweiler.diffusion.manager.git.setRemoteUrl
 import io.github.leonhardweiler.diffusion.ui.model.GitAuthor
 import org.eclipse.jgit.api.Git
@@ -55,6 +57,11 @@ abstract class GitFixture {
 
         setRemoteUrl(repo, remote.repository.directory.absolutePath)
         return repo
+    }
+
+    protected fun pull(git: Git) {
+        fetch(git, null)
+        mergeFetched(git, author)
     }
 
     protected fun Git.write(path: String, text: String) {
