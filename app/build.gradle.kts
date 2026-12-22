@@ -1,7 +1,4 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.io.BufferedReader
-import java.io.InputStreamReader
-
 
 plugins {
     alias(libs.plugins.android.application)
@@ -18,7 +15,8 @@ android {
 
     // https://developer.android.com/about/versions
     compileSdk = 37
-    
+    buildToolsVersion = "37.0.0"
+
     dependenciesInfo {
         // Disables dependency metadata when building APKs (for IzzyOnDroid/F-Droid)
         includeInApk = false
@@ -27,13 +25,6 @@ android {
     }
 
     defaultConfig {
-
-        fun getGitHash(): String {
-            val command = arrayOf("git", "rev-parse", "HEAD")
-            val process = Runtime.getRuntime().exec(command)
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            return reader.readLine()
-        }
 
         applicationId = "io.github.leonhardweiler.diffusion"
         minSdk = 30
@@ -44,7 +35,7 @@ android {
         buildConfigField(
             "String",
             "GIT_HASH",
-            "\"${getGitHash()}\""
+            "\"${providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.get().trim()}\""
         )
 
         vectorDrawables.useSupportLibrary = true
@@ -56,13 +47,6 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-          keyAlias = providers.gradleProperty("KEY_ALIAS").get()
-          keyPassword = providers.gradleProperty("KEY_PASSWORD").get()
-          storeFile = file("key.jks")
-          storePassword = providers.gradleProperty("STORE_PASSWORD").get()
-        }
-
         // need this because debug key is machine dependent
         create("nightly") {
             keyAlias = "key0"
@@ -79,8 +63,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-
-            signingConfig = signingConfigs.getByName("release")
         }
 
 
@@ -104,15 +86,11 @@ android {
     }
 
     lint {
-        // A lint error stops the build. It could not before, which meant a new
-        // critical finding would have gone past in the same silence the nine
-        // harmless warnings do.
-        abortOnError = true
+        warningsAsErrors = true
         checkReleaseBuilds = false
 
-        // "a newer AGP is available" is not something the code can be wrong
-        // about, and it would break the build on its own schedule.
-        disable += "AndroidGradlePluginVersion"
+        // new releases of others must not break the build
+        disable += listOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
 
         // JGit and jsch are ordinary jvm libraries, and they reference corners
         // of the jdk that Android does not have — jsch has a jcraft agent proxy
@@ -160,6 +138,7 @@ kotlin {
     compilerOptions {
         // set the target JVM bytecode
         jvmTarget.set(JvmTarget.JVM_21)
+        allWarningsAsErrors = true
     }
 }
 
