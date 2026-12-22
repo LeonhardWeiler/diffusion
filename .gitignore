@@ -1,3 +1,5 @@
+.direnv/
+
 # Gradle files
 .gradle/
 build/
@@ -42,7 +44,6 @@ app/src/*/generated/
 .kotlin/
 
 # Claude Code
-# CLAUDE.md is versioned: it describes the project, not the local setup.
 CLAUDE.local.md
 .claude/
 .claude*/

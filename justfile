@@ -1,18 +1,12 @@
-set windows-powershell := true
-
-main:
-    echo "do nothing"
+# what CI runs
+check:
+    ./gradlew assembleDebug lintDebug testDebugUnitTest assembleNightly :baselineprofile:assemble
 
 fix:
     ./gradlew lintFix
 
-fmt-just:
-    just --fmt --unstable
-
 sort-supported-extension:
     #!/usr/bin/env bash
-    extension_dir=app/src/main/resources/supported_extensions
-    for f in $(ls $extension_dir 2>/dev/null); do
-    	sort $extension_dir/$f -o $extension_dir/$f
-        echo sorted $f
+    for f in app/src/main/resources/supported_extensions/*; do
+        sort "$f" -o "$f"
     done
