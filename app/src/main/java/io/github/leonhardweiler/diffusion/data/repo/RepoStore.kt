@@ -106,14 +106,19 @@ class RepoStore(context: Context) : PreferencesManager(context, "repositories") 
     }
 
     suspend fun migrateFrom(appPreferences: AppPreferences, keyStore: SshKeyStore) {
-        if (migrated.get()) return
+        if (!migrated.get()) {
+            carryOver(appPreferences, keyStore)
+            migrated.update(true)
+        }
 
-        migrated.update(true)
+        appPreferences.forgetCred()
+    }
 
+    private suspend fun carryOver(appPreferences: AppPreferences, keyStore: SshKeyStore) {
         if (!appPreferences.isInit.get()) return
 
         val path = runCatching { appPreferences.repoPath() }.getOrNull().orEmpty()
-        if (path.isEmpty()) return
+        if (path.isEmpty() || all().any { it.path == path }) return
 
         val keyId = (appPreferences.cred() as? Cred.Ssh)
             ?.takeIf { it.publicKey.isNotEmpty() && it.privateKey.isNotEmpty() }

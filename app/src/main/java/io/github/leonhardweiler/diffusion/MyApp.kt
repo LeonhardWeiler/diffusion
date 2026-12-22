@@ -28,5 +28,9 @@ class MyApp : Application() {
         scope.launch {
             appModule.repoStore.preload()
         }
+        appModule.appScope.launch {
+            runCatching { appModule.sshKeyStore.sealPlainKeys() }
+                .onFailure { Log.e(TAG, "ssh keys stay in plain text: ${it.javaClass.simpleName}") }
+        }
     }
 }
