@@ -57,8 +57,6 @@ open class TextVM() : ViewModel() {
         )
 
         _content.value = textFieldValue.copy()
-
-        Log.d(TAG, "init: $previousNote")
     }
 
     open fun onValueChange(v: TextFieldValue) {

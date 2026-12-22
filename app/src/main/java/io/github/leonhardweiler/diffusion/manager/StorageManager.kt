@@ -87,13 +87,13 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
     }
 
     suspend fun updateNote(note: Note): Result<Unit> = locker.withLock {
-        Log.d(TAG, "updateNote: $note")
+        Log.d(TAG, "updateNote: ${note.relativePath}")
 
         update { writeNote(note) }
     }
 
     suspend fun createNote(note: Note): Result<Unit> = locker.withLock {
-        Log.d(TAG, "createNote: $note")
+        Log.d(TAG, "createNote: ${note.relativePath}")
 
         update {
             note.toFileFs(repoPath).create().orComplain(R.string.error_create_file)
