@@ -115,6 +115,22 @@ class RepoSyncTest : GitFixture() {
     }
 
     @Test
+    fun aNoteIsOpenedWithTheWriteThatStartedBeforeIt() = syncTest {
+        storage.createNote(note("note.md", "old"))
+        val typing = CompletableDeferred<Unit>()
+        storage.startWrite {
+            typing.await()
+            storage.updateNote(note("note.md", "last word"))
+        }
+
+        val opened = async(Dispatchers.Unconfined) { storage.openNote("note.md") }
+        assertFalse(opened.isCompleted)
+        typing.complete(Unit)
+
+        assertEquals("last word", opened.await()?.content)
+    }
+
+    @Test
     fun whatWasPulledIsInTheList() = syncTest {
         fromTheOtherSide("folder/new.md", "news")
 
