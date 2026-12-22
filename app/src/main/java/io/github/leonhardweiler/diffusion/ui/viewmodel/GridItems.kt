@@ -2,11 +2,13 @@ package io.github.leonhardweiler.diffusion.ui.viewmodel
 
 import io.github.leonhardweiler.diffusion.data.index.IndexState
 import io.github.leonhardweiler.diffusion.data.index.foldersIn
-import io.github.leonhardweiler.diffusion.data.index.notesIn
 import io.github.leonhardweiler.diffusion.data.index.search
 import io.github.leonhardweiler.diffusion.helper.getParentPath
 import io.github.leonhardweiler.diffusion.ui.model.GridItem
 import io.github.leonhardweiler.diffusion.ui.model.GridNote
+import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 internal data class ListInput(
     val state: IndexState,
@@ -15,13 +17,10 @@ internal data class ListInput(
     val sortDates: Map<Int, Long>,
 )
 
-internal suspend fun ListInput.gridItems(): List<GridItem> {
-    val notes = if (query.isEmpty()) {
-        state.notesIn(folderPath, sortDates)
-    } else {
-        state.search(folderPath, query, sortDates)
-    }
+internal fun ListInput.gridItems(): Flow<List<GridItem>> =
+    state.search(folderPath, query, sortDates).map(::itemsOf)
 
+private fun ListInput.itemsOf(notes: List<NoteHeader>): List<GridItem> {
     val duplicated = notes
         .groupingBy { it.fileName }
         .eachCount()

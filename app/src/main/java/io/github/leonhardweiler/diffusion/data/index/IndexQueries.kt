@@ -5,10 +5,17 @@ import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.manager.isExtensionSupported
 import io.github.leonhardweiler.diffusion.ui.model.FolderModel
 import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 
 private const val TAG = "IndexQueries"
+
+private const val READS_AT_ONCE = 64
 
 /** By id, taken at the last sort, so a save never moves a row under the finger. */
 fun IndexState.sortDatesNow(): Map<Int, Long> =
@@ -47,32 +54,34 @@ fun IndexState.foldersIn(
         }
         .sortedWith(byFolderDate)
 
-suspend fun IndexState.search(
+/** Names first, then text, growing at the end only, so no row moves while files are read. */
+fun IndexState.search(
     folderPath: String,
     query: String,
     sortDates: Map<Int, Long> = emptyMap()
-): List<NoteHeader> {
+): Flow<List<NoteHeader>> = flow {
     val needle = query.trim()
-    if (needle.isEmpty()) return notesIn(folderPath, sortDates)
+    if (needle.isEmpty()) return@flow emit(notesIn(folderPath, sortDates))
 
-    val under = notes.values
+    val (named, others) = notes.values
         .filter { folderPath.isEmpty() || it.relativePath.isUnder(folderPath) }
         .sortedWith(byDate(sortDates))
+        .partition { it.fileName.contains(needle, ignoreCase = true) }
 
-    val found = mutableListOf<NoteHeader>()
+    var found = named
+    emit(found)
 
-    for (header in under) {
-        currentCoroutineContext().ensureActive()
+    others.chunked(READS_AT_ONCE).forEach { chunk ->
+        val hits = coroutineScope {
+            chunk.map { async { it.holdsText(rootPath, needle) } }.awaitAll()
+        }
 
-        if (header.fileName.contains(needle, ignoreCase = true) ||
-            header.holdsText(rootPath, needle)
-        ) {
-            found += header
+        if (hits.any { it }) {
+            found = found + chunk.filterIndexed { i, _ -> hits[i] }
+            emit(found)
         }
     }
-
-    return found
-}
+}.flowOn(Dispatchers.IO)
 
 private fun NoteHeader.holdsText(rootPath: String, needle: String): Boolean {
     if (!isExtensionSupported(extension())) return false
