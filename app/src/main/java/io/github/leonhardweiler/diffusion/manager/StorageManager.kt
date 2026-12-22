@@ -21,6 +21,8 @@ private const val TAG = "StorageManager"
 
 private const val GIT_KEEP = ".gitkeep"
 
+private const val WRITE_TEMP = ".git/diffusion-write"
+
 /**
  * The one write path into a repository: its files, its note index and its git
  * repository, in that order and behind one lock. One per [RepoSession], because
@@ -114,73 +116,46 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
         return success(Unit)
     }
 
-    suspend fun updateNote(new: Note, previous: Note): Result<Unit> = locker.withLock {
-        Log.d(TAG, "updateNote: previous = $previous")
-        Log.d(TAG, "updateNote: new = $new")
+    suspend fun updateNote(note: Note): Result<Unit> = locker.withLock {
+        Log.d(TAG, "updateNote: $note")
 
-        val renamed = new.relativePath != previous.relativePath
-
-        update {
-            val rootPath = repoPath
-            if (renamed) {
-                val previousFile = previous.toFileFs(rootPath)
-                previousFile.delete().orComplain(R.string.error_delete_file, previousFile.path)
-            }
-
-            val newFile = new.toFileFs(rootPath)
-            newFile.write(new.content).orComplain(R.string.error_write_file)
-            newFile.dateBy(new)
-
-            if (renamed) {
-                index.moveNote(previous.relativePath, new)
-            } else {
-                index.putNote(new)
-            }
-
-            success(Unit)
-        }
+        update { writeNote(note) }
     }
 
     suspend fun createNote(note: Note): Result<Unit> = locker.withLock {
         Log.d(TAG, "createNote: $note")
 
         update {
-            val file = note.toFileFs(repoPath)
+            note.toFileFs(repoPath).create().orComplain(R.string.error_create_file)
+                .onFailure { return@update failure(it) }
 
-            file.create().orComplain(R.string.error_create_file)
-            file.write(note.content).orComplain(R.string.error_write_file)
-            file.dateBy(note)
-
-            index.putNote(note)
-
-            success(Unit)
+            writeNote(note)
         }
     }
 
-    suspend fun deleteNote(relativePath: String): Result<Unit> = locker.withLock {
-        Log.d(TAG, "deleteNote: $relativePath")
-        update {
-            val file = NodeFs.File.fromPath(repoPath, relativePath)
-            file.delete().orComplain(R.string.error_delete_file, file.path)
+    private fun writeNote(note: Note): Result<Unit> {
+        val file = note.toFileFs(repoPath)
 
-            index.removeNoteAt(relativePath)
-            success(Unit)
-        }
+        return file.write(note.content, temp = NodeFs.File.fromPath(repoPath, WRITE_TEMP))
+            .orComplain(R.string.error_write_file)
+            .onSuccess {
+                file.dateBy(note)
+                index.putNote(note)
+            }
     }
+
+    suspend fun deleteNote(relativePath: String): Result<Unit> = deleteNotes(listOf(relativePath))
 
     suspend fun deleteNotes(relativePaths: List<String>): Result<Unit> = locker.withLock {
         Log.d(TAG, "deleteNotes: ${relativePaths.size}")
 
         update {
-            relativePaths.forEach { relativePath ->
-
-                Log.d(TAG, "deleting $relativePath")
+            val deleted = relativePaths.filter { relativePath ->
                 val file = NodeFs.File.fromPath(repoPath, relativePath)
-
-                file.delete().orComplain(R.string.error_delete_file, file.path)
+                file.delete().orComplain(R.string.error_delete_file, file.path).isSuccess
             }
 
-            index.removeNotesAt(relativePaths)
+            index.removeNotesAt(deleted)
             success(Unit)
         }
     }
@@ -226,6 +201,7 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
         update {
             val folder = noteFolder.toFolderFs(repoPath)
             folder.create().orComplain(R.string.error_create_folder)
+                .onFailure { return@update failure(it) }
 
             // git has no empty directory, so without a file in it the folder
             // would never reach another device
@@ -288,12 +264,12 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
         Log.d(TAG, "deleteNoteFolders: ${noteFolders.size}")
 
         update {
-            noteFolders.forEach { noteFolder ->
+            val deleted = noteFolders.filter { noteFolder ->
                 val folder = noteFolder.toFolderFs(repoPath)
-                folder.delete().orComplain(R.string.error_delete_folder)
+                folder.delete().orComplain(R.string.error_delete_folder).isSuccess
             }
 
-            index.removeFolders(noteFolders)
+            index.removeFolders(deleted)
 
             success(Unit)
         }
@@ -304,7 +280,7 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
             Log.w(TAG, "could not date $path: ${it.message}")
         }
 
-    private fun Result<*>.orComplain(@StringRes text: Int, vararg args: Any?): Result<*> =
+    private fun <T> Result<T>.orComplain(@StringRes text: Int, vararg args: Any?): Result<T> =
         onFailure { cause ->
             val message = uiHelper.getString(text, *args, cause.message)
             Log.e(TAG, message)

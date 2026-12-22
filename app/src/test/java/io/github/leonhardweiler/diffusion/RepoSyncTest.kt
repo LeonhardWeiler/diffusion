@@ -183,6 +183,29 @@ class RepoSyncTest : GitFixture() {
         assertEquals("theirs", readOnTheOtherSide("note.md"))
         assertTrue(storage.hasLocalChanges.value)
     }
+
+    @Test
+    fun aFailedWriteKeepsTheOldTextAndSaysSo() = syncTest {
+        storage.createNote(note("note.md", "old"))
+        git.write(".git/diffusion-write/in the way", "")
+
+        assertTrue(storage.updateNote(note("note.md", "new")).isFailure)
+
+        assertEquals("old", git.read("note.md"))
+    }
+
+    @Test
+    fun aNoteThatCannotBeDeletedStaysInTheList() = syncTest {
+        storage.createNote(note("gone.md", ""))
+        storage.createNote(note("stays.md", ""))
+        git.file("stays.md").delete()
+        git.write("stays.md/in the way", "")
+
+        storage.deleteNotes(listOf("gone.md", "stays.md"))
+
+        assertFalse(repo.noteIndex.hasNote("gone.md"))
+        assertTrue(repo.noteIndex.hasNote("stays.md"))
+    }
 }
 
 private class SilentUi(context: Context) : UiHelper(context) {
