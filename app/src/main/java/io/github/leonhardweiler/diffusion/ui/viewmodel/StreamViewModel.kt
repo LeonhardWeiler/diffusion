@@ -24,17 +24,20 @@ import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.dueIn
 import io.github.leonhardweiler.diffusion.data.index.filtersFor
+import io.github.leonhardweiler.diffusion.data.index.fullText
 import io.github.leonhardweiler.diffusion.data.index.joined
 import io.github.leonhardweiler.diffusion.data.index.openTasksOf
 import io.github.leonhardweiler.diffusion.data.index.passing
 import io.github.leonhardweiler.diffusion.data.index.readable
 import io.github.leonhardweiler.diffusion.data.index.replyOf
+import io.github.leonhardweiler.diffusion.data.index.repointed
 import io.github.leonhardweiler.diffusion.data.index.rowsOf
 import io.github.leonhardweiler.diffusion.data.index.search
 import io.github.leonhardweiler.diffusion.data.index.signIn
 import io.github.leonhardweiler.diffusion.data.index.splitHead
 import io.github.leonhardweiler.diffusion.data.index.splitTag
 import io.github.leonhardweiler.diffusion.data.index.tagOf
+import io.github.leonhardweiler.diffusion.data.index.taskFrom
 import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.data.index.tagsOf
 import io.github.leonhardweiler.diffusion.data.index.taskOf
@@ -43,6 +46,7 @@ import io.github.leonhardweiler.diffusion.data.index.withTask
 import io.github.leonhardweiler.diffusion.data.index.withoutSign
 import io.github.leonhardweiler.diffusion.data.index.wordsIn
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
+import io.github.leonhardweiler.diffusion.manager.readEntries
 import io.github.leonhardweiler.diffusion.utils.toResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -54,6 +58,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -66,7 +71,8 @@ private const val TAG = "StreamViewModel"
 
 private const val DRAFT_DEBOUNCE_MS = 500L
 
-class Change(@StringRes val text: Int, val tag: String? = null, val revert: suspend () -> Unit)
+/** [detail] is the tag or the number that [text] names. */
+class Change(@StringRes val text: Int, val detail: Any? = null, val revert: suspend () -> Unit)
 
 /** [offered] are the filters that [sign] can become. */
 class Results(val rows: List<StreamRow>, val isDone: Boolean, val sign: Sign?, val offered: List<Filter>)
@@ -205,9 +211,87 @@ class StreamViewModel : ViewModel() {
         }
     }
 
+    /** All of them become tasks, or none is one any longer if all were. */
+    fun startToggleTasks(entries: List<Entry>) {
+        val now = LocalDateTime.now()
+        val areTasks = entries.all { it.task != null }
+        val changes = if (areTasks) entries.associateWith { null }
+        else entries.filter { it.task == null }.associateWith { taskFrom(it, now) }
+
+        storageManager.startWrite {
+            val made = withContext(Dispatchers.IO) {
+                changes.filter { (entry, task) ->
+                    storageManager.changeNote(entry.relativePath) { withTask(it, task) }.isSuccess
+                }
+            }
+            if (made.isNotEmpty()) offerUndo(Change(if (areTasks) R.string.no_longer_a_task else R.string.now_a_task) {
+                made.keys.forEach { entry ->
+                    storageManager.changeNote(entry.relativePath) { withTask(it, entry.task) }
+                }
+            })
+        }
+    }
+
+    private suspend fun offerUndo(change: Change) = withContext(Dispatchers.Main) { _undo.value = change }
+
+    fun startDelete(relativePaths: List<String>) {
+        _undo.value = null
+
+        storageManager.startWrite {
+            val binned = withContext(Dispatchers.IO) { storageManager.binNotes(relativePaths) }
+
+            if (binned.isNotEmpty()) offerUndo(Change(R.string.deleted_count, binned.size) {
+                storageManager.putBack(binned)
+            })
+        }
+    }
+
+    /** Into the first of [parts], the oldest one. */
+    fun startMerge(parts: List<Entry>, onMerged: (fileName: String) -> Unit) {
+        _undo.value = null
+
+        storageManager.startWrite {
+            val merge = withContext(Dispatchers.IO) {
+                // what the stream has read so far may not hold all links
+                val entries = repo.readEntries(repo.noteIndex.state.value).last()
+                storageManager.mergeNotes(parts, entries)
+            }.getOrElse { return@startWrite }
+
+            withContext(Dispatchers.Main) {
+                val name = parts.first().fileName
+                val newNames = parts.associate { it.fileName to name }
+                val replyBefore = replyTo.value
+                val replyAfter = replyBefore?.let { newNames[it] ?: it }
+                val textBefore = draft.text.toString()
+                val textAfter = repointed(textBefore, newNames)
+
+                fun changeDraft(reply: String?, text: String) {
+                    replyTo.value = reply
+                    if (text != draft.text.toString()) draft.setTextAndPlaceCursorAtEnd(text)
+                }
+
+                changeDraft(replyAfter, textAfter)
+                _undo.value = Change(R.string.merged_count, parts.size) {
+                    storageManager.undoMerge(merge)
+                    withContext(Dispatchers.Main) {
+                        if (replyTo.value == replyAfter && draft.text.toString() == textAfter)
+                            changeDraft(replyBefore, textBefore)
+                    }
+                }
+                onMerged(name)
+            }
+        }
+    }
+
+    /** What [entries] say, for another app. */
+    suspend fun textOf(entries: List<Entry>): String = withContext(Dispatchers.IO) {
+        entries.mapNotNull { storageManager.openNote(it.relativePath)?.content?.let { file -> fullText(it, file) } }
+            .joinToString("\n\n") { readable(it).first }
+    }
+
     // Both return the old paths with the new ones, for [retag].
-    fun retagging(relativePath: String, tag: String?) =
-        mapOf(relativePath to tagged(relativePath, tag))
+    fun retagging(relativePaths: List<String>, tag: String?) =
+        relativePaths.associateWith { tagged(it, tag) }
 
     fun renaming(tag: String, newTag: String) = repo.noteIndex.state.value.notes.keys
         .filter { tagOf(it) == tag }

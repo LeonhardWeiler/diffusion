@@ -91,6 +91,11 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Undated files appear only once git said when they came, so nothing jumps.
 - The half-written message lives in `.git/diffusion-draft`, so it is neither synced nor backed up.
   A sent text stays in it until its file is written: an interruption can leave a message twice, never lose it.
+- Merging writes the texts into the oldest entry, points the links of all other entries at it and removes the rest last.
+  Interrupted halfway, a text is there twice, never missing. The result is a task if one of them was open, with the earliest due date.
+- What the stream deletes goes to `.git/diffusion-bin` by rename and stays there until the next deletion or merge.
+  That is why the stream does not ask first, unlike the browser. The undo itself is gone when the app restarts.
+- Undoing a merge leaves a file alone that was changed in between, so nothing typed since is lost.
 - A tapped entry opens in a card to be read: the keyboard is open, but the field takes no input until the text is tapped.
   It keeps the focus for that; a read-only field would close the keyboard.
 

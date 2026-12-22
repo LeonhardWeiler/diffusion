@@ -4,6 +4,9 @@ import android.content.res.Resources
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.RemoveDone
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -29,6 +33,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,13 +41,18 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -64,9 +74,9 @@ import io.github.leonhardweiler.diffusion.data.index.Ref
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
-import io.github.leonhardweiler.diffusion.data.index.dueIn
 import io.github.leonhardweiler.diffusion.data.index.overdue
 import io.github.leonhardweiler.diffusion.data.index.placesOf
+import io.github.leonhardweiler.diffusion.data.index.taskFrom
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -78,7 +88,7 @@ private const val TITLED_LINES = 3
 private const val DONE_ALPHA = 0.5f
 private const val GLOW_ALPHA = 0.3f
 
-private val EntryShape = RoundedCornerShape(16.dp)
+internal val EntryShape = RoundedCornerShape(16.dp)
 
 internal class EntryFormats(
     private val time: DateTimeFormatter,
@@ -190,8 +200,10 @@ internal fun EntryRow(
     formats: EntryFormats,
     words: List<String>,
     onClick: () -> Unit,
+    onSelect: () -> Unit,
     onReply: () -> Unit,
     onTag: () -> Unit,
+    onDelete: () -> Unit,
     onDue: () -> Unit,
     onTask: (Task?) -> Unit,
     onGoTo: (fileName: String) -> Unit,
@@ -202,17 +214,12 @@ internal fun EntryRow(
     val reply = stringResource(R.string.reply)
     val changeTag = stringResource(R.string.change_tag)
     val changeTask = stringResource(if (entry.task == null) R.string.make_task else R.string.no_longer_a_task)
+    val delete = stringResource(R.string.delete)
 
-    fun toggleTask() = onTask(
-        if (entry.task != null) null
-        else Task(
-            due = dueIn(listOfNotNull(entry.title, entry.ownText).joinToString("\n"), entry.written.at)
-                ?.takeUnless { it.isOver(formats.now) },
-        )
-    )
+    fun toggleTask() = onTask(if (entry.task != null) null else taskFrom(entry, formats.now))
 
     Swipeable(
-        toStart = listOf(Swipe(Icons.Rounded.Tag, onTag)),
+        toStart = listOf(Swipe(Icons.Rounded.Tag, onTag), Swipe(Icons.Rounded.Delete, onDelete)),
         toEnd = listOfNotNull(
             Swipe(Icons.AutoMirrored.Rounded.Reply, onReply),
             Swipe(if (entry.task == null) Icons.Rounded.TaskAlt else Icons.Rounded.RemoveDone, ::toggleTask)
@@ -224,6 +231,7 @@ internal fun EntryRow(
                 customActions = listOfNotNull(
                     CustomAccessibilityAction(reply) { onReply(); true },
                     CustomAccessibilityAction(changeTag) { onTag(); true },
+                    CustomAccessibilityAction(delete) { onDelete(); true },
                     if (entry.isNote) CustomAccessibilityAction(changeTask) { toggleTask(); true } else null,
                 )
             },
@@ -239,6 +247,7 @@ internal fun EntryRow(
                     drawContent()
                     glow().let { if (it > 0f) drawRect(glowColor, alpha = it * GLOW_ALPHA) }
                 }
+                .onLongPress(stringResource(R.string.select), onSelect)
                 .clickable(onClick = onClick),
         ) {
             entry.task?.let { DoneBox(it, onTask) }
@@ -283,6 +292,28 @@ internal fun EntryRow(
             }
         }
     }
+}
+
+/** Also on a link or a button inside, which then does nothing. */
+@Composable
+private fun Modifier.onLongPress(label: String, onLongPress: () -> Unit): Modifier {
+    val current by rememberUpdatedState(onLongPress)
+    val haptics = LocalHapticFeedback.current
+
+    return semantics { onLongClick(label) { current(); true } }
+        .pointerInput(haptics) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (awaitLongPressOrCancellation(down.id) == null) return@awaitEachGesture
+
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                current()
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
 }
 
 @Composable

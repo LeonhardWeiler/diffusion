@@ -66,3 +66,28 @@ private fun mimeTypeOf(fileName: String): String {
         .getMimeTypeFromExtension(extension.lowercase())
         ?: "*/*"
 }
+
+/** [text] may be empty if there are files. */
+fun shareWithAnotherApp(context: Context, text: String, paths: List<String>) {
+    val ui = MyApp.appModule.uiHelper
+
+    val uris = runCatching {
+        paths.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(it)) }
+    }.getOrElse {
+        Log.e(TAG, "no uri for a file", it)
+        ui.makeToast(ui.getString(R.string.error_open_externally, File(paths.first()).name))
+        return
+    }
+
+    val intent = Intent(if (uris.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
+        type = paths.map { mimeTypeOf(it.substringAfterLast('/')) }.ifEmpty { listOf("text/plain") }
+            .distinct().singleOrNull() ?: "*/*"
+        if (text.isNotEmpty()) putExtra(Intent.EXTRA_TEXT, text)
+
+        if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris.first())
+        else if (uris.isNotEmpty()) putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    context.startActivity(Intent.createChooser(intent, null))
+}

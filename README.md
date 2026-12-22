@@ -56,6 +56,8 @@ Swipe an entry far to the right to make it a task, and again to make it a plain 
 
 Tapping an entry opens it for reading. Tap the text to change it, or the arrows for the large editor. A message you have not sent yet is still there when you come back.
 
+Hold an entry to select it, then tap others to add them. Merging puts them all into the oldest one, in the order they were written, and links to the others lead there. Selected entries can also be tagged, made tasks, copied, shared or deleted together. Swiping an entry far to the left deletes it. Nothing asks before it deletes: "Undo" stays above the message field until you change something else.
+
 The magnifier searches the stream. Type words, or start with a sign and pick what is offered: `#` for a tag, `!` for a kind (photo, audio, long, short, open, closed) and `:` for a date, where `:24.12` finds a single day. 2 tags show entries of either; a tag and a date show only what fits both. Backspace removes what was picked last.
 
 The folder button leads to the file browser. The app always shows exactly one repository. Tapping a repository in that list switches to it. Closing a repository only makes Diffusion forget where it is; the folder and its notes stay untouched.

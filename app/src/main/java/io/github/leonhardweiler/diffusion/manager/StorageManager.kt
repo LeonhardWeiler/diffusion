@@ -4,14 +4,18 @@ import android.util.Log
 import androidx.annotation.StringRes
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
+import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.LIMIT_FILE_SIZE
 import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
+import io.github.leonhardweiler.diffusion.data.index.merged
 import io.github.leonhardweiler.diffusion.data.index.messageName
+import io.github.leonhardweiler.diffusion.data.index.repointed
 import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.helper.getParentPath
 import io.github.leonhardweiler.diffusion.manager.git.mergeTexts
+import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
 import io.github.leonhardweiler.diffusion.utils.toResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,9 +37,22 @@ private const val GIT_KEEP = ".gitkeep"
 
 private const val WRITE_TEMP = ".git/diffusion-write"
 
+private const val BIN = ".git/diffusion-bin"
+
 private const val DRAFT = ".git/diffusion-draft"
 
 private const val DRAFT_TEMP = ".git/diffusion-draft-write"
+
+/** A file that was removed and can still be put back from [place]. */
+class Binned(val header: NoteHeader, val place: String)
+
+/** [texts] are what the changed files held before and hold now, [moves] the new tag of the entry that stays. */
+class Merge(
+    val relativePath: String,
+    val texts: Map<String, Pair<String, String>>,
+    val binned: List<Binned>,
+    val moves: Map<String, String>,
+)
 
 class StorageManager(private val repo: RepoSession, private val env: RepoEnvironment) {
     private val uiHelper = env.uiHelper
@@ -122,14 +139,19 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
 
     /** For a note that nobody types in. An open one belongs to its editor. */
     suspend fun changeNote(relativePath: String, change: (String) -> String): Result<Unit> = locker.withLock {
-        val note = toResult { load(relativePath) }.orComplain(R.string.error_note_not_found)
-            .getOrElse { return@withLock failure(it) }
-            ?: return@withLock failure(Exception("not loaded"))
+        rewrite(relativePath, change).map { }
+    }
 
-        update {
-            writeNote(
-                note.copy(content = change(note.content), lastModifiedTimeMillis = Instant.now().toEpochMilli())
-            )
+    /** Returns what the file held before and holds now. */
+    private suspend fun rewrite(relativePath: String, change: (String) -> String): Result<Pair<String, String>> {
+        val note = toResult { load(relativePath) }.orComplain(R.string.error_note_not_found)
+            .getOrElse { return failure(it) }
+            ?: return failure(Exception("not loaded"))
+        val content = change(note.content)
+
+        return update {
+            writeNote(note.copy(content = content, lastModifiedTimeMillis = Instant.now().toEpochMilli()))
+                .map { note.content to content }
         }
     }
 
@@ -197,19 +219,97 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
     }
 
     /** From the old path to the new one. Returns the moves that were made. */
-    suspend fun moveNotes(moves: Map<String, String>): Map<String, String> = locker.withLock {
-        val made = moves.filter { (from, to) ->
-            val target = NodeFs.File.fromPath(repoPath, to)
+    suspend fun moveNotes(moves: Map<String, String>): Map<String, String> = locker.withLock { move(moves) }
 
-            if (target.exist()) complain(R.string.error_file_already_exist, to).isSuccess
-            else createFolderOf(to).isSuccess &&
-                    NodeFs.File.fromPath(repoPath, from).moveTo(target.path)
-                        .orComplain(R.string.error_write_file).isSuccess
-        }
+    private suspend fun move(moves: Map<String, String>): Map<String, String> {
+        val made = moves.filter { (from, to) -> moveFile(from, to) }
 
         index.moveNotes(made)
         if (made.isNotEmpty()) refreshLocalChanges()
-        made
+        return made
+    }
+
+    private fun moveFile(from: String, to: String): Boolean {
+        val target = NodeFs.File.fromPath(repoPath, to)
+
+        return if (target.exist()) complain(R.string.error_file_already_exist, to).isSuccess
+        else createFolderOf(to).isSuccess &&
+                NodeFs.File.fromPath(repoPath, from).moveTo(target.path)
+                    .orComplain(R.string.error_write_file).isSuccess
+    }
+
+    /** They can be put back until the next ones are removed. */
+    suspend fun binNotes(relativePaths: List<String>): List<Binned> = locker.withLock { bin(relativePaths) }
+
+    private suspend fun bin(relativePaths: List<String>): List<Binned> {
+        NodeFs.Folder.fromPath(repoPath, BIN).delete()
+            .onFailure { Log.w(TAG, "could not empty the bin", it) }
+
+        val batch = Instant.now().toEpochMilli()
+        val binned = relativePaths.mapIndexedNotNull { i, relativePath ->
+            val place = "$BIN/$batch-$i"
+
+            index.state.value.notes[relativePath]?.let { Binned(it, place) }?.takeIf {
+                NodeFs.File.fromPath(repoPath, relativePath).moveTo(NodeFs.File.fromPath(repoPath, place).path)
+                    .orComplain(R.string.error_delete_file, relativePath).isSuccess
+            }
+        }
+
+        index.removeNotesAt(binned.map { it.header.relativePath })
+        if (binned.isNotEmpty()) refreshLocalChanges()
+        return binned
+    }
+
+    suspend fun putBack(binned: List<Binned>): Unit = locker.withLock {
+        val back = binned.filter { moveFile(it.place, it.header.relativePath) }
+
+        index.putHeaders(back.map { it.header })
+        if (back.isNotEmpty()) refreshLocalChanges()
+    }
+
+    /**
+     * Into the first of [parts]. [entries] are all there are, as those that link to one of the others get rewritten.
+     * Nothing is removed before all of that is written, so a text can be there twice, but not be missing.
+     */
+    suspend fun mergeNotes(parts: List<Entry>, entries: List<Entry>): Result<Merge> = locker.withLock {
+        val target = parts.first()
+        val files = parts.map { part ->
+            part to (toResult { load(part.relativePath)?.content }.orComplain(R.string.error_note_not_found)
+                .getOrElse { return@withLock failure(it) }
+                ?: return@withLock failure(Exception("not loaded")))
+        }
+
+        val named = entries.associateBy { it.fileName }
+        val text = merged(files, named::get)
+        if (text.toByteArray().size > LIMIT_FILE_SIZE) {
+            complain(R.string.error_too_large_together)
+            return@withLock failure(Exception("too large"))
+        }
+
+        val gone = parts.drop(1)
+        val newNames = gone.associate { it.fileName to target.fileName }
+        val linking = (entries - parts.toSet()).filter { it.replyTo in newNames || it.linksTo.any(newNames::contains) }
+
+        val texts = (listOf(target) + linking).associate { entry ->
+            entry.relativePath to rewrite(entry.relativePath) { if (entry == target) text else repointed(it, newNames) }
+                .getOrElse { return@withLock failure(it) }
+        }
+        val binned = bin(gone.map { it.relativePath })
+
+        val path = tagged(target.relativePath, parts.firstNotNullOfOrNull { it.tag })
+        val moves = if (path == target.relativePath) emptyMap() else move(mapOf(target.relativePath to path))
+
+        success(Merge(moves[target.relativePath] ?: target.relativePath, texts, binned, moves))
+    }
+
+    /** A file that was typed in since keeps its text. */
+    suspend fun undoMerge(merge: Merge) {
+        putBack(merge.binned)
+        moveNotes(merge.moves.entries.associate { (from, to) -> to to from })
+        merge.texts.forEach { (path, texts) ->
+            val (before, after) = texts
+            changeNote(path) { if (it == after) before else it }
+        }
     }
 
     private fun createFolderOf(relativePath: String): Result<Unit> {
