@@ -1,0 +1,40 @@
+name: Bug
+description: Something does not work.
+title: "area: what goes wrong"
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead. Leave out private notes, keys and remote urls.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a repository
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in the settings.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 9, Android 17
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Logs and screenshots
+      description: Syncing fails? Name the Git host and add the matching lines from the logs in the settings.
