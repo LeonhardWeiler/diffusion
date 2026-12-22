@@ -63,6 +63,8 @@ class TaskTest {
             "---\ntask: open\n---" to "",
             "---\nre: a.md\n---\nmilk" to "milk",
             "---\ntask: open\nre: a.md\n---\nmilk" to "milk",
+            "---\nre: a.md\nfiles: a.jpg, b.pdf\n---\nmilk" to "milk",
+            "---\nfiles: ,\n---\nmilk" to null,
             "---\nre: a.md\ndue: 2026-12-23\n---\nmilk" to null,
             "---\nre:\n---\nmilk" to null,
             "---\ntask: open\ntags: [a]\n---\nmilk" to null,

@@ -10,6 +10,7 @@ private const val OPEN = "task: open"
 private const val DONE = "task: done"
 private const val DUE = "due: "
 private const val REPLY = "re: "
+private const val FILES = "files: "
 
 private val headLine = Regex("""[\w-]+:.*|[ \t#-].*|""")
 
@@ -31,11 +32,15 @@ private fun taskIn(head: List<String>): Task? =
 private fun replyIn(head: List<String>): String? =
     head.find { it.startsWith(REPLY) }?.removePrefix(REPLY)?.trim()?.ifEmpty { null }
 
+private fun filesIn(head: List<String>): List<String> =
+    head.find { it.startsWith(FILES) }?.removePrefix(FILES).orEmpty()
+        .split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
 private fun isOurs(head: List<String>): Boolean {
     val hasTask = taskIn(head) != null
 
-    return (hasTask || replyIn(head) != null) && head.all { line ->
-        line == OPEN || line == DONE || line.startsWith(REPLY) ||
+    return (hasTask || replyIn(head) != null || filesIn(head).isNotEmpty()) && head.all { line ->
+        line == OPEN || line == DONE || line.startsWith(REPLY) || line.startsWith(FILES) ||
                 hasTask && line.startsWith(DUE) && parseDue(line.removePrefix(DUE)) != null
     }
 }
@@ -72,6 +77,12 @@ fun taskOf(text: String): Task? = taskIn(headOf(text).first)
 /** The file name of the entry that [text] belongs to. */
 fun replyOf(text: String): String? = replyIn(headOf(text).first)
 
+/** The names of the files that belong to [text]. */
+fun filesOf(text: String): List<String> = filesIn(headOf(text).first)
+
+/** Whether [start], the start of a longer file, may end within a head. */
+fun endsInHead(start: String): Boolean = start.startsWith(FENCE) && headOf(start).first.isEmpty()
+
 /** [text] as (head, body). The head is empty if it holds a line the app does not know, so nothing gets hidden. */
 fun splitHead(text: String): Pair<String, String> {
     val (lines, body) = headOf(text)
@@ -95,6 +106,13 @@ fun withReply(text: String, fileName: String?): String {
     val (head, body) = headOf(text)
 
     return withHead(head.filterNot { it.startsWith("re:") } + listOfNotNull(fileName?.let { REPLY + it }), body)
+}
+
+fun withFiles(text: String, fileNames: List<String>): String {
+    val (head, body) = headOf(text)
+    val line = if (fileNames.isEmpty()) null else FILES + fileNames.joinToString(", ")
+
+    return withHead(head.filterNot { it.startsWith("files:") } + listOfNotNull(line), body)
 }
 
 /** One text out of several. It is a task or a reply if one of them was. */

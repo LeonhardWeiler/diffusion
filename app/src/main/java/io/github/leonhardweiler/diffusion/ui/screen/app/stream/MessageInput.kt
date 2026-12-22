@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
+import io.github.leonhardweiler.diffusion.manager.Attached
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 
 private const val MAX_LINES = 6
@@ -43,6 +44,7 @@ private const val MAX_LINES = 6
 internal fun MessageInput(
     draft: TextFieldState,
     entries: List<Entry>,
+    attached: List<Attached>,
     @StringRes placeholder: Int,
     wantsFocus: Boolean,
     onFocus: () -> Unit,
@@ -97,6 +99,8 @@ internal fun MessageInput(
             },
         )
 
+        if (attached.any { it.name == null }) return@Row
+
         if (hasText) {
             IconButton(onClick = onExpand) {
                 SimpleIcon(
@@ -104,6 +108,8 @@ internal fun MessageInput(
                     contentDescription = stringResource(R.string.open_large_editor),
                 )
             }
+        }
+        if (hasText || attached.isNotEmpty()) {
             IconButton(onClick = onSend) {
                 SimpleIcon(
                     imageVector = Icons.AutoMirrored.Rounded.Send,

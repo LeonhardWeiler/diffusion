@@ -7,6 +7,7 @@ import io.github.leonhardweiler.diffusion.data.index.Sign
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.filtersFor
+import io.github.leonhardweiler.diffusion.data.index.holds
 import io.github.leonhardweiler.diffusion.data.index.passing
 import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.data.index.search
@@ -31,7 +32,10 @@ class SearchTest {
         isNote: Boolean = true,
         task: Task? = null,
         isCut: Boolean = false,
-    ) = Entry(path, Written(today.minusDays(daysAgo).atTime(12, 0), exact = true), title, text, isNote, task, isCut)
+        files: List<Entry> = emptyList(),
+    ) = Entry(
+        path, Written(today.minusDays(daysAgo).atTime(12, 0), exact = true), title, text, isNote, task, isCut, files = files,
+    )
 
     private val entries = listOf(
         entry("schule/a.md", "Referat", task = Task()),
@@ -145,5 +149,15 @@ class SearchTest {
     fun words_are_found_wherever_they_stand() {
         assertEquals(listOf(0..1, 5..6, 3..3), placesOf(listOf("ab", "x"), "ABcxdaB"))
         assertEquals(emptyList(), placesOf(listOf("ab"), ""))
+    }
+
+    @Test
+    fun an_entry_is_found_by_its_files() = runTest {
+        val file = entry("2026-12-22 12.00.00 Rechnung.png", isNote = false)
+        val message = entry("a.md", "Strom", files = listOf(file))
+
+        assertEquals(listOf(message), listOf(message).passing(listOf(Filter.Is(Kind.Photo)), today))
+        assertEquals(emptyList(), listOf(message).passing(listOf(Filter.Is(Kind.Audio)), today))
+        assertEquals(true, message.holds(listOf("rechnung"), message.text))
     }
 }

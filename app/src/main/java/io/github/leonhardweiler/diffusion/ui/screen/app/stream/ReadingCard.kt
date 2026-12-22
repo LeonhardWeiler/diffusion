@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -42,8 +44,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import io.github.leonhardweiler.diffusion.R
+import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
+import io.github.leonhardweiler.diffusion.data.index.fileTitle
 import io.github.leonhardweiler.diffusion.data.index.messageNamed
 import io.github.leonhardweiler.diffusion.data.index.newDueIn
 import io.github.leonhardweiler.diffusion.data.index.tagOf
@@ -56,6 +60,8 @@ import kotlinx.coroutines.flow.drop
 
 private const val DIM = 0.6f
 
+private val FILES_HEIGHT = 168.dp
+
 @Composable
 internal fun ReadingCard(
     relativePath: String,
@@ -64,6 +70,7 @@ internal fun ReadingCard(
     onClose: () -> Unit,
     onExpand: () -> Unit,
     onGoTo: (fileName: String) -> Unit,
+    onFile: (Entry) -> Unit,
     onLinked: (fileName: String) -> Unit,
 ) {
     var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
@@ -130,6 +137,23 @@ internal fun ReadingCard(
                                 vm.replyRemoved(relativePath, before = target.fileName)
                             },
                         )
+                    }
+
+                    message?.entry?.files?.let { files ->
+                        Column(
+                            Modifier
+                                .heightIn(max = FILES_HEIGHT)
+                                .verticalScroll(rememberScrollState())
+                                .padding(start = 16.dp, end = 4.dp),
+                        ) {
+                            files.forEach { file ->
+                                FileBar(
+                                    name = fileTitle(file.fileName),
+                                    onRemove = { vm.fileDetached(relativePath, before = textVM.detach(file.fileName)) },
+                                    onClick = { onFile(file) },
+                                )
+                            }
+                        }
                     }
 
                     when (picker) {

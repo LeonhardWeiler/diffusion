@@ -19,7 +19,8 @@ data class Written(val at: LocalDateTime, val exact: Boolean)
 
 /**
  * [isCut] if the file goes on behind [text], [excerpt] is shown instead of it, [refs] are the links in it.
- * [replyTo] and [linksTo] are file names, the latter of all links in the file.
+ * [replyTo], [linksTo] and [fileNames] are file names, [linksTo] of all links in the file.
+ * [files] are those of [fileNames] that are there, once [holdingFiles] has put them in.
  */
 data class Entry(
     val relativePath: String,
@@ -33,12 +34,15 @@ data class Entry(
     val replyTo: String? = null,
     val refs: List<Ref> = emptyList(),
     val linksTo: Set<String> = emptySet(),
+    val fileNames: List<String> = emptyList(),
+    val files: List<Entry> = emptyList(),
 ) {
     /** Links name it, as it stays the same when a new tag moves the file. */
     val fileName: String get() = relativePath.substringAfterLast("/")
     val tag: String? get() = tagOf(relativePath)
     val day: LocalDate get() = written.at.toLocalDate()
-    val firstLine: String get() = title ?: text.lineSequence().first()
+    val firstLine: String
+        get() = title ?: text.lineSequence().first().ifEmpty { fileNames.firstOrNull()?.let(::fileTitle).orEmpty() }
 
     /** Without what the links are called, as those are words of other entries. */
     val ownText: String
@@ -99,13 +103,38 @@ fun tagBeingTyped(textToCursor: String): String? =
 fun tagsOf(rows: List<StreamRow>): List<String> =
     rows.mapNotNull { (it as? StreamRow.Message)?.entry?.tag }.distinct()
 
-fun messageName(now: LocalDateTime, isTaken: (String) -> Boolean): String {
-    val name = nameFormat.format(now)
+/** [fileName], with a number if there is one already. */
+fun freeName(fileName: String, isTaken: (String) -> Boolean): String {
+    val name = fileName.substringBeforeLast('.')
+    val extension = fileName.removePrefix(name)
 
     return generateSequence(1) { it + 1 }
-        .map { if (it == 1) "$name.md" else "$name $it.md" }
+        .map { if (it == 1) fileName else "$name $it$extension" }
         .first { !isTaken(it) }
 }
+
+private const val NAME_BYTES = 180
+
+private val notInNames = Regex("""[/\\:,*?"<>|\p{Cntrl}\s]+""")
+
+/** What another app called its file, as a name that every file system and the `files:` line can hold. */
+fun attachmentName(shownName: String?, extension: String?): String {
+    val name = shownName.orEmpty().replace(notInNames, " ").trim(' ', '.').ifEmpty { "file" }
+    val full = if ('.' in name || extension == null) name else "$name.$extension"
+    val ending = full.substringAfterLast('.', "").takeIf { it.length in 1..10 }?.let { ".$it" }.orEmpty()
+
+    var stem = full.removeSuffix(ending)
+    while ((stem + ending).toByteArray().size > NAME_BYTES) stem = stem.dropLast(if (stem.last().isLowSurrogate()) 2 else 1)
+    return stem.trimEnd() + ending
+}
+
+/** [name] is null for the message itself. */
+fun nameAt(now: LocalDateTime, name: String? = null): String =
+    nameFormat.format(now) + (name?.let { " $it" } ?: ".md")
+
+/** [fileName] without what [nameAt] put before it. */
+fun fileTitle(fileName: String): String =
+    datedName.matchEntire(fileName)?.groupValues?.last()?.takeIf { it.startsWith(" ") }?.trim() ?: fileName
 
 fun writtenIn(fileName: String): Written? {
     val parts = datedName.matchEntire(fileName)?.groupValues ?: return null
@@ -127,7 +156,7 @@ fun writtenAt(millis: Long, zone: ZoneId = ZoneId.systemDefault()) =
 
 /** [head] is the start of the file, or null if it is no text. */
 fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
-    if (head == null) return Entry(header.relativePath, written, title = header.fileName, text = "", isNote = false)
+    if (head == null) return Entry(header.relativePath, written, title = fileTitle(header.fileName), text = "", isNote = false)
 
     val text = splitHead(head).second.trim()
     val firstLine = text.lineSequence().first()
@@ -150,6 +179,7 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
         replyTo = replyOf(head),
         refs = refs,
         linksTo = refsIn(text).mapTo(HashSet()) { it.fileName },
+        fileNames = filesOf(head),
     )
 }
 
@@ -183,6 +213,19 @@ suspend fun streamOf(
     }
 
     if (fresh.isEmpty() && changed.isEmpty()) emitRead()
+}
+
+/** With the files of an entry in it instead of on their own. What has files itself always stays. */
+fun holdingFiles(entries: List<Entry>): List<Entry> {
+    val held = entries.flatMapTo(HashSet()) { it.fileNames }
+    if (held.isEmpty()) return entries
+
+    val (files, others) = entries.partition { it.fileName in held && it.fileNames.isEmpty() }
+    val named = files.associateBy { it.fileName }
+
+    return others.map { entry ->
+        if (entry.fileNames.isEmpty()) entry else entry.copy(files = entry.fileNames.mapNotNull(named::get))
+    }
 }
 
 sealed interface StreamRow {

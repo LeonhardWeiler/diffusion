@@ -20,6 +20,8 @@ import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.newDueIn
 import io.github.leonhardweiler.diffusion.data.index.splitHead
 import io.github.leonhardweiler.diffusion.data.index.taskOf
+import io.github.leonhardweiler.diffusion.data.index.filesOf
+import io.github.leonhardweiler.diffusion.data.index.withFiles
 import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.withTask
 import io.github.leonhardweiler.diffusion.manager.ExtensionType
@@ -66,7 +68,7 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
 
     val fileName = openedNote.fileName
 
-    /** The task and the link, which are in the file but not in [content]. */
+    /** The task, the link and the files, which are in the file but not in [content]. */
     private var head = splitHead(openedNote.content).first
 
     val openedText = openedNote.content.drop(head.length)
@@ -120,6 +122,14 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
     fun removeReply() {
         show(withReply(text(), null))
         saveNow()
+    }
+
+    /** Returns the names of all files there were. */
+    fun detach(fileName: String): List<String> {
+        val before = filesOf(text())
+        show(withFiles(text(), before - fileName))
+        saveNow()
+        return before
     }
 
     private fun show(text: String) {

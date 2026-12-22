@@ -5,6 +5,7 @@ import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.repo.RepoStore
 import io.github.leonhardweiler.diffusion.data.repo.SshKeyStore
 import io.github.leonhardweiler.diffusion.helper.UiHelper
+import io.github.leonhardweiler.diffusion.manager.ATTACHED
 import io.github.leonhardweiler.diffusion.manager.RepoEnvironment
 import io.github.leonhardweiler.diffusion.manager.RepoSession
 import io.github.leonhardweiler.diffusion.manager.SyncState
@@ -140,6 +141,46 @@ class RepoSyncTest : GitFixture() {
         val paths = listOf("one", "two").map { storage.createMessage(it, at, tag = "home").getOrThrow() }
 
         assertEquals(listOf("one", "two"), paths.map { storage.openNote(it)?.content })
+    }
+
+    private val noon = LocalDateTime.of(2026, 12, 22, 12, 0)
+
+    @Test
+    fun filesGoOutWithTheirMessage() = syncTest {
+        git.write("$ATTACHED/a.jpg", "a")
+        git.write("$ATTACHED/b.md", "b")
+
+        storage.createMessage("look", noon, tag = "home", listOf("a.jpg", "b.md")).getOrThrow()
+
+        assertEquals(
+            mapOf(
+                "home/2026-12-22 12.00.00 a.jpg" to "a",
+                "home/2026-12-22 12.00.00 b.md" to "b",
+                "home/2026-12-22 12.00.00.md" to
+                        "---\nfiles: 2026-12-22 12.00.00 a.jpg, 2026-12-22 12.00.00 b.md\n---\nlook",
+            ),
+            files(),
+        )
+    }
+
+    @Test
+    fun filesWithoutATextAreEntriesOfTheirOwn() = syncTest {
+        git.write("$ATTACHED/a.jpg", "a")
+        git.write("$ATTACHED/b.jpg", "b")
+
+        storage.createMessage("", noon, tag = null, listOf("a.jpg", "b.jpg")).getOrThrow()
+
+        assertEquals(mapOf("2026-12-22 12.00.00 a.jpg" to "a", "2026-12-22 12.00.00 b.jpg" to "b"), files())
+    }
+
+    @Test
+    fun filesOfAMessageThatFailedStayAttached() = syncTest {
+        git.write("$ATTACHED/a.jpg", "a")
+
+        assertTrue(storage.createMessage("look", noon, tag = null, listOf("a.jpg", "gone.jpg")).isFailure)
+
+        assertEquals("a", git.read("$ATTACHED/a.jpg"))
+        assertEquals(emptyMap(), files())
     }
 
     @Test

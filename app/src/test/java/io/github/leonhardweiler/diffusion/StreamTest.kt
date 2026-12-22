@@ -4,10 +4,13 @@ import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.Links
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Written
+import io.github.leonhardweiler.diffusion.data.index.attachmentName
 import io.github.leonhardweiler.diffusion.data.index.entryOf
+import io.github.leonhardweiler.diffusion.data.index.freeName
+import io.github.leonhardweiler.diffusion.data.index.holdingFiles
 import io.github.leonhardweiler.diffusion.data.index.linkedTo
-import io.github.leonhardweiler.diffusion.data.index.messageName
 import io.github.leonhardweiler.diffusion.data.index.messageNamed
+import io.github.leonhardweiler.diffusion.data.index.nameAt
 import io.github.leonhardweiler.diffusion.data.index.rowsOf
 import io.github.leonhardweiler.diffusion.data.index.splitTag
 import io.github.leonhardweiler.diffusion.data.index.streamOf
@@ -50,7 +53,7 @@ class StreamTest {
     fun a_second_message_in_the_same_second_gets_a_name_of_its_own() {
         val taken = mutableSetOf<String>()
 
-        val names = List(3) { messageName(noon, taken::contains).also(taken::add) }
+        val names = List(3) { freeName(nameAt(noon), taken::contains).also(taken::add) }
 
         assertEquals(
             listOf("2026-12-22 12.00.00.md", "2026-12-22 12.00.00 2.md", "2026-12-22 12.00.00 3.md"),
@@ -201,5 +204,37 @@ class StreamTest {
             " 12 " to null,
             "" to null,
         ).forEach { (typed, tag) -> assertEquals(tag, tagNamed(typed, listOf("schule")), typed) }
+    }
+
+    @Test
+    fun a_file_is_shown_in_the_entry_that_has_it() {
+        fun of(path: String, head: String?) = entryOf(header(path), Written(noon, true), head)
+        val entries = listOf(
+            of("2026-12-22.md", "---\nfiles: 2026-12-22 12.00.00 b.jpg, gone.pdf, c.md\n---\n"),
+            of("2026-12-22 12.00.00 b.jpg", null),
+            of("c.md", "---\nfiles: 2026-12-22.md\n---\nc"),
+            of("d.jpg", null),
+        )
+
+        val held = holdingFiles(entries)
+
+        assertEquals(listOf("2026-12-22.md", "c.md", "d.jpg"), held.map { it.fileName })
+        assertEquals(listOf("b.jpg"), held.first().files.map { it.title })
+        assertEquals("b.jpg", held.first().firstLine)
+    }
+
+    @Test
+    fun a_shared_file_gets_a_name_that_every_file_system_takes() {
+        mapOf(
+            ("IMG_1.jpg" to "jpg") to "IMG_1.jpg",
+            ("../../.git/config" to null) to "git config",
+            ("a,  b:c?.pdf" to null) to "a b c.pdf",
+            ("scan" to "pdf") to "scan.pdf",
+            (null to "png") to "file.png",
+            ("..." to null) to "file",
+        ).forEach { (shown, name) -> assertEquals(name, attachmentName(shown.first, shown.second)) }
+
+        val long = attachmentName("😀".repeat(100) + ".jpg", null)
+        assertEquals("😀".repeat(44) + ".jpg", long)
     }
 }

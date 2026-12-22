@@ -1,12 +1,14 @@
 package io.github.leonhardweiler.diffusion.helper
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import io.github.leonhardweiler.diffusion.MainActivity
 import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.R
 import java.io.File
@@ -89,5 +91,7 @@ fun shareWithAnotherApp(context: Context, text: String, paths: List<String>) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    context.startActivity(Intent.createChooser(intent, null))
+    val chooser = Intent.createChooser(intent, null)
+        .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, MainActivity::class.java)))
+    context.startActivity(chooser)
 }

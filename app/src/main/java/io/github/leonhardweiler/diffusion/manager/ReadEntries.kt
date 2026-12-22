@@ -5,6 +5,7 @@ import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.IndexState
 import io.github.leonhardweiler.diffusion.data.index.LIMIT_FILE_SIZE
 import io.github.leonhardweiler.diffusion.data.index.Written
+import io.github.leonhardweiler.diffusion.data.index.endsInHead
 import io.github.leonhardweiler.diffusion.data.index.entryOf
 import io.github.leonhardweiler.diffusion.data.index.refsIn
 import io.github.leonhardweiler.diffusion.data.index.streamOf
@@ -66,9 +67,11 @@ private fun read(rootPath: String, header: NoteHeader, written: Written): Entry 
     val file = NodeFs.File.fromPath(rootPath, header.relativePath)
 
     return toResult {
-        val head = file.readHead(HEAD_BYTES)
+        val start = file.readHead(HEAD_BYTES)
         // a character that does not fit is missing at the end
-        val isCut = head.encodeToByteArray().size > HEAD_BYTES - 4
+        val isCut = start.encodeToByteArray().size > HEAD_BYTES - 4
+        // the names of many files
+        val head = if (isCut && endsInHead(start)) file.readHead(HEAD_BYTES * 16) else start
         val entry = entryOf(header, written, head)
 
         if (!isCut) entry

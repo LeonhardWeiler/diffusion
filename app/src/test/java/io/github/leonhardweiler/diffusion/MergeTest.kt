@@ -58,6 +58,15 @@ class MergeTest {
     )
 
     @Test
+    fun the_files_of_all_belong_to_it() = assertEquals(
+        "---\nfiles: a.jpg, b.jpg, c.pdf\n---\na\n\nb",
+        merge(
+            "2026-12-22 10.00.00.md" to "---\nfiles: a.jpg, b.jpg\n---\na",
+            "2026-12-22 11.00.00.md" to "---\nfiles: b.jpg, c.pdf\n---\nb",
+        ),
+    )
+
+    @Test
     fun a_head_of_another_app_stays() = assertEquals(
         "---\ntitle: x\ntask: open\n---\na\n\nb",
         merge("2026-12-22 10.00.00.md" to "---\ntitle: x\n---\na", "2026-12-22 11.00.00.md" to "---\ntask: open\n---\nb"),

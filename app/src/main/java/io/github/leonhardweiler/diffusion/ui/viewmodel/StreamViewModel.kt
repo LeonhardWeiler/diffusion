@@ -41,11 +41,14 @@ import io.github.leonhardweiler.diffusion.data.index.taskFrom
 import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.data.index.tagsOf
 import io.github.leonhardweiler.diffusion.data.index.taskOf
+import io.github.leonhardweiler.diffusion.data.index.withFiles
 import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.withTask
 import io.github.leonhardweiler.diffusion.data.index.withoutSign
 import io.github.leonhardweiler.diffusion.data.index.wordsIn
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
+import io.github.leonhardweiler.diffusion.helper.Shared
+import io.github.leonhardweiler.diffusion.helper.joinedDraft
 import io.github.leonhardweiler.diffusion.manager.readEntries
 import io.github.leonhardweiler.diffusion.utils.toResult
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +104,9 @@ class StreamViewModel : ViewModel() {
     /** The file name of the entry that the draft belongs to. */
     val replyTo: MutableState<String?> = mutableStateOf(null)
 
+    /** The files that go out with the draft. */
+    val attachments = repo.attachments
+
     /** Out of the field, but not in a file yet. */
     private val sending = mutableStateListOf<String>()
 
@@ -109,12 +115,14 @@ class StreamViewModel : ViewModel() {
 
     private fun unsent() = joined(sending + typed())
 
-    private var isDraftLoaded = false
+    private val _isDraftLoaded = mutableStateOf(false)
+    val isDraftLoaded: State<Boolean> get() = _isDraftLoaded
 
     init {
         viewModelScope.launch {
+            attachments.load()
             putBack(storageManager.draft())
-            isDraftLoaded = true
+            _isDraftLoaded.value = true
 
             snapshotFlow { Triple(draft.text, isTask.value, replyTo.value) }.collectLatest { (text) ->
                 if (text.isBlank()) isTask.value = false
@@ -125,9 +133,16 @@ class StreamViewModel : ViewModel() {
     }
 
     fun saveDraft() {
-        if (!isDraftLoaded) return
+        if (!isDraftLoaded.value) return
 
         appScope.launch { storageManager.saveDraft(::unsent) }
+    }
+
+    /** Next to what is in the draft already. */
+    fun take(shared: Shared) {
+        draft.setTextAndPlaceCursorAtEnd(joinedDraft(draft.text.toString(), shared.text))
+        shared.uris.forEach(attachments::add)
+        saveDraft()
     }
 
     private fun putBack(text: String) {
@@ -145,7 +160,9 @@ class StreamViewModel : ViewModel() {
      */
     fun send(asTask: Boolean, linkedTo: String?, onSent: (relativePath: String) -> Unit = {}) {
         val text = draft.text.toString().trim()
-        if (text.isEmpty() || !isDraftLoaded) return
+        val files = attachments.files.value
+        if (text.isEmpty() && files.isEmpty() || files.any { it.name == null } || !isDraftLoaded.value) return
+        val attached = attachments.take()
         val at = LocalDateTime.now()
         val (message, tag) = splitTag(text, tags.value)
         val due = dueIn(message, at)
@@ -162,10 +179,13 @@ class StreamViewModel : ViewModel() {
 
         storageManager.startWrite {
             storageManager.saveDraft(::unsent)
-            val sent = storageManager.createMessage(withReply(withTask(message, task), target), at, tag)
+            val sent = storageManager.createMessage(withReply(withTask(message, task), target), at, tag, attached)
 
             withContext(Dispatchers.Main) {
-                if (sent.isFailure) putBack(unsent)
+                if (sent.isFailure) {
+                    putBack(unsent)
+                    attachments.putBack(attached)
+                }
                 sending -= unsent
                 saveDraft()
                 sent.onSuccess(onSent)
@@ -211,6 +231,12 @@ class StreamViewModel : ViewModel() {
         }
     }
 
+    fun fileDetached(relativePath: String, before: List<String>) {
+        _undo.value = Change(R.string.file_detached) {
+            storageManager.changeNote(relativePath) { withFiles(it, before) }
+        }
+    }
+
     /** All of them become tasks, or none is one any longer if all were. */
     fun startToggleTasks(entries: List<Entry>) {
         val now = LocalDateTime.now()
@@ -234,13 +260,21 @@ class StreamViewModel : ViewModel() {
 
     private suspend fun offerUndo(change: Change) = withContext(Dispatchers.Main) { _undo.value = change }
 
+    /** The files that the entries at [relativePaths] hold. */
+    private fun heldBy(relativePaths: List<String>): List<String> {
+        val paths = relativePaths.toSet()
+
+        return entries.value.filter { it.relativePath in paths }.flatMap { it.files }.map { it.relativePath }
+    }
+
     fun startDelete(relativePaths: List<String>) {
         _undo.value = null
+        val held = heldBy(relativePaths)
 
         storageManager.startWrite {
-            val binned = withContext(Dispatchers.IO) { storageManager.binNotes(relativePaths) }
+            val binned = withContext(Dispatchers.IO) { storageManager.binNotes(relativePaths + held) }
 
-            if (binned.isNotEmpty()) offerUndo(Change(R.string.deleted_count, binned.size) {
+            if (binned.isNotEmpty()) offerUndo(Change(R.string.deleted_count, binned.count { it.header.relativePath !in held }) {
                 storageManager.putBack(binned)
             })
         }
@@ -291,7 +325,7 @@ class StreamViewModel : ViewModel() {
 
     // Both return the old paths with the new ones, for [retag].
     fun retagging(relativePaths: List<String>, tag: String?) =
-        relativePaths.associateWith { tagged(it, tag) }
+        (relativePaths + heldBy(relativePaths)).associateWith { tagged(it, tag) }
 
     fun renaming(tag: String, newTag: String) = repo.noteIndex.state.value.notes.keys
         .filter { tagOf(it) == tag }

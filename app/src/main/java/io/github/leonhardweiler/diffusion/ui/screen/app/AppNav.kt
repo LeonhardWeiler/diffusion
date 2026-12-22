@@ -2,6 +2,9 @@ package io.github.leonhardweiler.diffusion.ui.screen.app
 
 import androidx.compose.animation.ContentTransform
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.helper.openFileWithAnotherApp
@@ -24,6 +27,13 @@ fun AppScreen(
 ) {
     val backstack = rememberBackstack(appDestination)
     val context = LocalContext.current
+    val shared by MyApp.appModule.shared.collectAsState()
+
+    LaunchedEffect(shared) {
+        if (shared != null && backstack.entries.any { it is AppDestination.Stream }) {
+            while (backstack.current !is AppDestination.Stream) backstack.pop()
+        }
+    }
 
     NavHost(
         backstack = backstack,
