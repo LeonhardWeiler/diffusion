@@ -41,14 +41,17 @@ sealed interface Filter : Serializable {
 private val photos = setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp", "svg")
 private val recordings = setOf("m4a", "mp3", "ogg", "oga", "opus", "wav", "flac", "aac", "amr")
 
-private fun Entry.hasFileOf(extensions: Set<String>) =
-    (files + this).any { it.relativePath.substringAfterLast('.', "").lowercase() in extensions }
+private fun extensionOf(fileName: String) = fileName.substringAfterLast('.', "").lowercase()
+
+fun isPhoto(fileName: String): Boolean = extensionOf(fileName) in photos
+
+fun isRecording(fileName: String): Boolean = extensionOf(fileName) in recordings
 
 private fun Entry.matches(filter: Filter, today: LocalDate): Boolean = when (filter) {
     is Filter.Tag -> tag == filter.name
     is Filter.Is -> when (filter.kind) {
-        Kind.Photo -> hasFileOf(photos)
-        Kind.Audio -> hasFileOf(recordings)
+        Kind.Photo -> (files + this).any { isPhoto(it.fileName) }
+        Kind.Audio -> (files + this).any { isRecording(it.fileName) }
         Kind.Long -> isNote && title != null
         Kind.Short -> isNote && title == null
         Kind.Open -> task?.isDone == false

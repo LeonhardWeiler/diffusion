@@ -14,7 +14,10 @@
     <string name="send">Send</string>
     <string name="open_large_editor">Open the large editor</string>
     <string name="close">Close</string>
+    <string name="add_photo">Add a photo</string>
 
+    <string name="take_a_photo">Take a photo</string>
+    <string name="from_the_gallery">From the gallery</string>
     <string name="write_something">Write something</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
@@ -155,6 +158,7 @@
     <string name="error_no_app_for_link">No app on this device can open a link</string>
     <string name="error_attach">Can\'t attach %1$s: %2$s</string>
     <string name="error_attachment_too_large">%1$s is larger than 100 MB and can\'t be attached</string>
+    <string name="error_no_camera">No app on this device can take a photo</string>
     <string name="a_file">a file</string>
     <string name="error_open_externally">Can\'t hand %1$s to another app</string>
     <string name="error_delete_file">Can\'t delete file %1$s: %2$s</string>

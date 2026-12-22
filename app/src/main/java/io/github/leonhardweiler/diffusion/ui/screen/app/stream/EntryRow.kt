@@ -13,9 +13,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.AttachFile
@@ -46,9 +53,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -61,6 +70,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -76,6 +86,7 @@ import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.fileTitle
+import io.github.leonhardweiler.diffusion.data.index.isPhoto
 import io.github.leonhardweiler.diffusion.data.index.overdue
 import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.data.index.taskFrom
@@ -87,6 +98,7 @@ import java.time.format.DateTimeFormatter
 
 private const val MESSAGE_LINES = 8
 private const val TITLED_LINES = 3
+private val PHOTO_HEIGHT = 150.dp
 private const val DONE_ALPHA = 0.5f
 private const val GLOW_ALPHA = 0.3f
 
@@ -210,6 +222,7 @@ internal fun EntryRow(
     onTask: (Task?) -> Unit,
     onGoTo: (fileName: String) -> Unit,
     onFile: (Entry) -> Unit,
+    pathOf: (Entry) -> String,
     onLinked: () -> Unit,
     glow: () -> Float,
 ) {
@@ -264,7 +277,13 @@ internal fun EntryRow(
             ) {
                 message.repliesTo?.let { Quote(it) { onGoTo(it.fileName) } }
 
-                entry.title?.let { title ->
+                val (photos, files) = remember(entry) {
+                    (if (entry.isNote) entry.files else listOf(entry)).partition { isPhoto(it.fileName) }
+                }
+                // a name that is searched for is shown next to its photo
+                fun isShown(photo: Entry) = placesOf(words, fileTitle(photo.fileName)).isNotEmpty()
+
+                entry.title?.takeUnless { entry in photos && !isShown(entry) }?.let { title ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -291,9 +310,31 @@ internal fun EntryRow(
                     )
                 }
 
-                entry.files.forEach { FileChip(fileTitle(it.fileName), words = words) { onFile(it) } }
+                if (photos.isNotEmpty()) PhotoGrid(photos, pathOf, onFile)
+
+                if (entry.isNote) (photos.filter(::isShown) + files).forEach {
+                    FileChip(fileTitle(it.fileName), words = words) { onFile(it) }
+                }
 
                 EntryMeta(message, formats.time(entry.written), entry.task, entry.tag, formats, onDue, onLinked)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoGrid(photos: List<Entry>, pathOf: (Entry) -> String, onClick: (Entry) -> Unit) {
+    val streamWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+
+    photos.chunked(if (photos.size == 4) 2 else 3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            row.forEach { photo ->
+                Photo(
+                    path = pathOf(photo),
+                    name = fileTitle(photo.fileName),
+                    size = DpSize(streamWidth / row.size, PHOTO_HEIGHT),
+                    modifier = Modifier.weight(1f).height(PHOTO_HEIGHT).clickable { onClick(photo) },
+                )
             }
         }
     }
@@ -374,23 +415,61 @@ internal fun FileChip(
     }
 }
 
+/** Without [name] while the file is still on its way. */
+internal class HeldFile(
+    val name: String?,
+    val path: String,
+    val onRemove: () -> Unit,
+    val onClick: (() -> Unit)? = null,
+)
+
+/** So high that a file that is out of sight still peeks out. */
+private val HELD_HEIGHT = 168.dp
+private val HELD_PHOTO = DpSize(112.dp, 112.dp)
+
 @Composable
-internal fun FileBar(
-    name: String?,
-    onRemove: () -> Unit,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { FileChip(name, onClick = onClick) }
-        RemoveButton(onRemove)
+internal fun HeldFiles(held: List<HeldFile>, modifier: Modifier = Modifier) {
+    val (photos, files) = held.partition { it.name != null && isPhoto(it.name) }
+
+    Column(modifier.heightIn(max = HELD_HEIGHT).verticalScroll(rememberScrollState())) {
+        if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(photos, key = { it.path }) { photo ->
+                Box {
+                    Photo(
+                        path = photo.path,
+                        name = photo.name.orEmpty(),
+                        size = HELD_PHOTO,
+                        modifier = Modifier
+                            .size(HELD_PHOTO)
+                            .then(photo.onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier),
+                    )
+                    RemoveButton(
+                        onClick = photo.onRemove,
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        background = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                    )
+                }
+            }
+        }
+
+        files.forEach { file ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { FileChip(file.name, onClick = file.onClick) }
+                RemoveButton(file.onRemove)
+            }
+        }
     }
 }
 
 @Composable
-private fun RemoveButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
+private fun RemoveButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    background: Color = Color.Transparent,
+) {
+    IconButton(onClick = onClick, modifier = modifier) {
         SimpleIcon(
+            modifier = Modifier.background(background, CircleShape).padding(4.dp),
             imageVector = Icons.Rounded.Close,
             contentDescription = stringResource(R.string.remove),
         )

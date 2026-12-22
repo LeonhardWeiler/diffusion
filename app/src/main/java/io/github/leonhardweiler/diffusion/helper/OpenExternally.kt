@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -19,7 +20,7 @@ fun openFileWithAnotherApp(context: Context, path: String) {
     val file = File(path)
 
     val uri = runCatching {
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        uriOf(context, file)
     }.getOrElse {
         Log.e(TAG, "no uri for $path", it)
         MyApp.appModule.uiHelper.makeToast(
@@ -69,12 +70,15 @@ private fun mimeTypeOf(fileName: String): String {
         ?: "*/*"
 }
 
+fun uriOf(context: Context, file: File): Uri =
+    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+
 /** [text] may be empty if there are files. */
 fun shareWithAnotherApp(context: Context, text: String, paths: List<String>) {
     val ui = MyApp.appModule.uiHelper
 
     val uris = runCatching {
-        paths.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(it)) }
+        paths.map { uriOf(context, File(it)) }
     }.getOrElse {
         Log.e(TAG, "no uri for a file", it)
         ui.makeToast(ui.getString(R.string.error_open_externally, File(paths.first()).name))

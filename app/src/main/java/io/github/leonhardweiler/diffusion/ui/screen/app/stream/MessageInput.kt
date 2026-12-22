@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.manager.Attached
+import io.github.leonhardweiler.diffusion.ui.component.CustomDropDown
+import io.github.leonhardweiler.diffusion.ui.component.CustomDropDownModel
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 
 private const val MAX_LINES = 6
@@ -50,6 +54,8 @@ internal fun MessageInput(
     onFocus: () -> Unit,
     onSend: () -> Unit,
     onExpand: () -> Unit,
+    onPick: () -> Unit,
+    onTakePhoto: () -> Unit,
 ) {
     val hasText by remember(draft) { derivedStateOf { draft.text.isNotBlank() } }
     val focusRequester = remember { FocusRequester() }
@@ -71,12 +77,30 @@ internal fun MessageInput(
             .heightIn(min = 48.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
+        Box {
+            val isAdding = remember { mutableStateOf(false) }
+
+            IconButton(onClick = { isAdding.value = true }) {
+                SimpleIcon(
+                    imageVector = Icons.Rounded.AddPhotoAlternate,
+                    contentDescription = stringResource(R.string.add_photo),
+                )
+            }
+            CustomDropDown(
+                expanded = isAdding,
+                options = listOf(
+                    CustomDropDownModel(stringResource(R.string.from_the_gallery), onPick),
+                    CustomDropDownModel(stringResource(R.string.take_a_photo), onTakePhoto),
+                ),
+            )
+        }
+
         BasicTextField(
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(focusRequester)
                 .onFocusChanged { if (it.isFocused) onFocus() }
-                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
+                .padding(top = 12.dp, bottom = 12.dp),
             state = draft,
             outputTransformation = rememberRefLabels(rememberRefTargets(entries, own = null)),
             lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
