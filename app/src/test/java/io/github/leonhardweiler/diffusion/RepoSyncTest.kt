@@ -84,7 +84,9 @@ class RepoSyncTest : GitFixture() {
         repo.close()
     }
 
-    private fun note(path: String, text: String) = Note.new(relativePath = path, content = text)
+    private fun note(path: String, text: String) = Note(relativePath = path, content = text)
+
+    private suspend fun write(path: String, text: String) = storage.updateNote(note(path, text), base = "")
 
     private fun fromTheOtherSide(path: String, text: String) {
         val other = workingRepo("there")
@@ -105,7 +107,7 @@ class RepoSyncTest : GitFixture() {
         val typing = CompletableDeferred<Unit>()
         storage.startWrite {
             typing.await()
-            storage.createNote(note("note.md", "last word"))
+            write("note.md", "last word")
         }
 
         val sync = async { storage.syncWithRemote() }
@@ -120,7 +122,7 @@ class RepoSyncTest : GitFixture() {
 
     @Test
     fun aNoteIsOpenedWithTheWriteThatStartedBeforeIt() = syncTest {
-        storage.createNote(note("note.md", "old"))
+        write("note.md", "old")
         val typing = CompletableDeferred<Unit>()
         storage.startWrite {
             typing.await()
@@ -283,7 +285,7 @@ class RepoSyncTest : GitFixture() {
 
     @Test
     fun aNetworkThatStaysAwayIsAnErrorOnlyWhenAskedFor() = syncTest {
-        storage.createNote(note("note.md", "text"))
+        write("note.md", "text")
         network.failures = Int.MAX_VALUE
 
         storage.syncWithRemote(announceErrors = false)
@@ -300,7 +302,7 @@ class RepoSyncTest : GitFixture() {
     @Test
     fun offlineTheNotesAreCommittedAndNothingIsAskedOfTheRemote() = syncTest {
         online = false
-        storage.createNote(note("note.md", "text"))
+        write("note.md", "text")
 
         storage.syncWithRemote(announceErrors = false)
 
@@ -318,7 +320,7 @@ class RepoSyncTest : GitFixture() {
     fun onMobileDataOnlyTheCloudButtonSyncs() = syncTest {
         metered = true
         repo.prefs.syncOnlyOnWifi.update(true)
-        storage.createNote(note("note.md", "text"))
+        write("note.md", "text")
 
         storage.syncWithRemote(announceErrors = false)
 
@@ -333,7 +335,7 @@ class RepoSyncTest : GitFixture() {
     @Test
     fun aNoteWrittenDuringTheFetchIsMergedWithWhatCameIn() = syncTest {
         fromTheOtherSide("note.md", "theirs")
-        network.whileConnecting = { storage.createNote(note("note.md", "mine")) }
+        network.whileConnecting = { write("note.md", "mine") }
 
         storage.syncWithRemote()
 
@@ -344,9 +346,9 @@ class RepoSyncTest : GitFixture() {
 
     @Test
     fun aNoteWrittenDuringThePushKeepsTheDotAndGoesOutNextTime() = syncTest {
-        storage.createNote(note("first.md", "first"))
+        write("first.md", "first")
         network.whileConnecting = {
-            if (network.attempts == 2) storage.createNote(note("second.md", "second"))
+            if (network.attempts == 2) write("second.md", "second")
         }
 
         storage.syncWithRemote()
@@ -362,7 +364,7 @@ class RepoSyncTest : GitFixture() {
 
     @Test
     fun aConflictKeepsBothTextsAndIsNotPushed() = syncTest {
-        storage.createNote(note("note.md", "mine"))
+        write("note.md", "mine")
         fromTheOtherSide("note.md", "theirs")
 
         storage.syncWithRemote()
@@ -376,7 +378,7 @@ class RepoSyncTest : GitFixture() {
 
     @Test
     fun aFailedWriteKeepsTheOldTextAndSaysSo() = syncTest {
-        storage.createNote(note("note.md", "old"))
+        write("note.md", "old")
         git.write(".git/diffusion-write/in the way", "")
 
         assertTrue(storage.updateNote(note("note.md", "new"), base = "old").isFailure)
@@ -387,7 +389,7 @@ class RepoSyncTest : GitFixture() {
     @Test
     fun typingOnKeepsWhatASyncBroughtIn() = syncTest {
         val opened = "title\n\nlast\n"
-        storage.createNote(note("note.md", opened))
+        write("note.md", opened)
         git.write("note.md", "title\n\nlast\ntheirs\n")
 
         val stored = storage.updateNote(note("note.md", "my title\n\nlast\n"), base = opened)
@@ -398,8 +400,8 @@ class RepoSyncTest : GitFixture() {
 
     @Test
     fun anUntouchedOpenNoteTakesOverTheFileAndWritesNothing() = syncTest {
-        storage.createNote(note("note.md", "old"))
-        storage.createNote(note("gone.md", "old"))
+        write("note.md", "old")
+        write("gone.md", "old")
         storage.syncWithRemote()
         git.write("note.md", "theirs")
         git.file("gone.md").delete()
@@ -413,7 +415,7 @@ class RepoSyncTest : GitFixture() {
 
     @Test
     fun aNoteDeletedWhileTypingComesBack() = syncTest {
-        storage.createNote(note("note.md", "old"))
+        write("note.md", "old")
         git.file("note.md").delete()
 
         storage.updateNote(note("note.md", "typed"), base = "old")
@@ -423,12 +425,11 @@ class RepoSyncTest : GitFixture() {
 
     @Test
     fun aNoteThatCannotBeDeletedStaysInTheList() = syncTest {
-        storage.createNote(note("gone.md", ""))
-        storage.createNote(note("stays.md", ""))
+        write("gone.md", "text")
+        write("stays.md", "text")
         git.file("stays.md").delete()
-        git.write("stays.md/in the way", "")
 
-        storage.deleteNotes(listOf("gone.md", "stays.md"))
+        storage.binNotes(listOf("gone.md", "stays.md"))
 
         assertFalse("gone.md" in repo.noteIndex.state.value.notes)
         assertTrue("stays.md" in repo.noteIndex.state.value.notes)

@@ -24,7 +24,7 @@ import io.github.leonhardweiler.diffusion.data.index.textOf
 import io.github.leonhardweiler.diffusion.data.index.toText
 import io.github.leonhardweiler.diffusion.helper.dateFormatOf
 import io.github.leonhardweiler.diffusion.helper.timeFormatOf
-import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
+import io.github.leonhardweiler.diffusion.data.index.NoteHeader
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -129,8 +129,7 @@ class Reminders(
     }
 
     private fun show(repo: RepoSession, reminder: Reminder, now: LocalDateTime) {
-        val fileName = reminder.relativePath.substringAfterLast('/')
-        val header = NoteHeader(reminder.relativePath, lastModifiedTimeMillis = 0, id = 0, fileName = fileName)
+        val header = NoteHeader(reminder.relativePath, lastModifiedTimeMillis = 0)
         val entry = readEntry(repo.path, header, Written(now, exact = false))
         // changed by something else while the app was not running
         if (reminder !in remindersIn(listOf(entry))) return
@@ -139,7 +138,7 @@ class Reminders(
         val open = Intent(context, MainActivity::class.java)
             .setIdentifier(tag)
             .putExtra(REPO_ID, repo.id)
-            .putExtra(FILE_NAME, fileName)
+            .putExtra(FILE_NAME, header.fileName)
 
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.reminders), NotificationManager.IMPORTANCE_HIGH)

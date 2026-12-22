@@ -171,12 +171,7 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
                     save()
 
                     move()[openedNote.relativePath]?.let { path ->
-                        openedNote = Note(
-                            relativePath = path,
-                            content = openedNote.content,
-                            lastModifiedTimeMillis = openedNote.lastModifiedTimeMillis,
-                            id = openedNote.id,
-                        )
+                        openedNote = openedNote.copy(relativePath = path)
                         onMoved(path)
                     }
                 }

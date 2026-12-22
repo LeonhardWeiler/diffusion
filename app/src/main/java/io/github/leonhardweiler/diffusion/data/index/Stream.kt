@@ -1,6 +1,5 @@
 package io.github.leonhardweiler.diffusion.data.index
 
-import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate

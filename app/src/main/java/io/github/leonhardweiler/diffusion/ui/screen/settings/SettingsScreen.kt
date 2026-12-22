@@ -42,7 +42,7 @@ import io.github.leonhardweiler.diffusion.ui.component.DefaultSettingsRow
 import io.github.leonhardweiler.diffusion.ui.component.MultipleChoiceSettings
 import io.github.leonhardweiler.diffusion.ui.component.SettingsSection
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
-import io.github.leonhardweiler.diffusion.ui.screen.app.grid.SyncButton
+import io.github.leonhardweiler.diffusion.ui.component.SyncButton
 import io.github.leonhardweiler.diffusion.ui.theme.Theme
 import io.github.leonhardweiler.diffusion.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch

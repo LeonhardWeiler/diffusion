@@ -8,7 +8,6 @@ import android.webkit.MimeTypeMap
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.attachmentName
 import io.github.leonhardweiler.diffusion.data.index.freeName
-import io.github.leonhardweiler.diffusion.data.index.generateUid
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.utils.toResult
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 import java.io.File
 import java.io.InputStream
 
@@ -37,7 +37,7 @@ const val LIMIT_ATTACHMENT_SIZE = 100_000_000L
 private class TooLarge : Exception()
 
 /** [name] is null until the whole file is here. */
-data class Attached(val id: Int, val name: String?)
+data class Attached(val name: String?, val id: Int = Random.nextInt())
 
 /** The files that go out with the draft. What is in the folder is attached, so they outlive the process. */
 class Attachments(private val repoPath: String, private val env: RepoEnvironment) {
@@ -61,7 +61,7 @@ class Attachments(private val repoPath: String, private val env: RepoEnvironment
                 val folder = NodeFs.Folder.fromPath(repoPath, ATTACHED)
                 if (folder.exist()) folder.forEachNodeFs { if (it is NodeFs.File) add(it) }
             }
-            _files.value = left.sortedBy { it.lastModifiedTime() }.map { Attached(generateUid(), it.fullName) }
+            _files.value = left.sortedBy { it.lastModifiedTime() }.map { Attached(it.fullName) }
             isLoaded = true
         }
     }
@@ -77,7 +77,7 @@ class Attachments(private val repoPath: String, private val env: RepoEnvironment
         naming.withLock {
             if (!isLoaded) return@withLock
 
-            val taken = moveTaken().map { Attached(generateUid(), it) }
+            val taken = moveTaken().map { Attached(it) }
             _files.update { it + taken }
         }
     }
@@ -99,7 +99,7 @@ class Attachments(private val repoPath: String, private val env: RepoEnvironment
 
     /** Only after [load]. Copied at once, as [uri] can only be read for as long as the activity lives. */
     fun add(uri: Uri) {
-        val file = Attached(generateUid(), name = null)
+        val file = Attached(name = null)
         _files.update { it + file }
 
         env.appScope.launch {
@@ -168,6 +168,6 @@ class Attachments(private val repoPath: String, private val env: RepoEnvironment
     fun take(): List<String> = _files.getAndUpdate { now -> now.filter { it.name == null } }.mapNotNull { it.name }
 
     fun putBack(names: List<String>) = _files.update { now ->
-        names.filter { fileOf(it).exist() }.map { Attached(generateUid(), it) } + now
+        names.filter { fileOf(it).exist() }.map { Attached(it) } + now
     }
 }

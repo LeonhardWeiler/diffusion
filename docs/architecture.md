@@ -7,7 +7,7 @@ Notes that are simply there: the app starts at once, a list never stutters, a ke
 ## Scope
 
 - One stream of entries that syncs through a git repository over ssh, with a basic Markdown editor for the long ones. The reasons are in the [README](../README.md#goals--non-goals).
-- The file browser goes once the stream can do everything it does (#57).
+- There is no file browser: what a folder or a file name would say is a tag or the text of the entry.
 - No native code: JGit with jsch, and bouncycastle because Android has no ed25519 in its JCA. Unit tests on the jdk stay green without it.
 
 ## Layers
@@ -46,14 +46,8 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - The files are the only source of truth. `NoteIndex.rebuild` reads the working tree at start,
   after a pull and from the settings reload row. No database, no text held in memory.
 - Files above `LIMIT_FILE_SIZE` (2 MB) are listed but not searched or opened.
-- `IndexState` is an immutable snapshot. `NoteHeader`/`NoteFolder` compare by value, not by id;
-  the selection asks by id (`holds`/`without`, never `contains`/`minus`).
-- Sorting: newest first, folders take their newest note's date, ties by path, folders before notes.
-  The list is re-sorted only where nobody sees it (`GridViewModel.resort`, `sortDates`):
-  folder change, search start/end, `ON_STOP` (not `ON_START`), full reads.
-- A search lists hits in the name at once and hits in the text below them as the files are read,
-  so its list only grows at the end. The files are read side by side: one after the other takes 5 s
-  for 2000 notes on a Galaxy A71, 64 at once 0.7 s.
+- `IndexState` is an immutable snapshot.
+- Files are read side by side: one after the other takes 5 s for 2000 notes on a Galaxy A71, 64 at once 0.7 s.
 - Only `StorageManager` mutates the index, under its `Mutex`. It writes files first, index second.
   A note is written to `.git/diffusion-write` and moved over the old one, so a crash leaves the old text or the new one.
   `GitManager` holds a second `Mutex` around every JGit call, and another around fetch and push,
@@ -107,7 +101,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Merging writes the texts into the oldest entry, points the links of all other entries at it and removes the rest last.
   Interrupted halfway, a text is there twice, never missing. The result is a task if one of them was open, with the earliest due date.
 - What the stream deletes goes to `.git/diffusion-bin` by rename and stays there until the next deletion or merge.
-  That is why the stream does not ask first, unlike the browser. The undo itself is gone when the app restarts.
+  That is why the stream does not ask first. The undo itself is gone when the app restarts.
 - Undoing a merge leaves a file alone that was changed in between, so nothing typed since is lost.
 - A tapped entry opens in a card to be read: the keyboard is open, but the field takes no input until the text is tapped.
   It keeps the focus for that; a read-only field would close the keyboard.
@@ -159,11 +153,6 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Note extensions: `app/src/main/resources/supported_extensions/{text,markdown}.txt`
   (`just sort-supported-extension`). No extension is text. Other files open via `FileProvider`.
   Hidden files and symlinks are skipped.
-- A note is a path (`resolveRepoPath`, `RepoPathTest`), resolved against its current folder;
-  the target folder must exist. Errors are `PathProblem`.
-- `+` creates the file first and leaves it in the list; the editor only opens existing notes.
-- Rename moves the file (`NodeFs.File.moveTo`) and keeps the row id.
-- Deleting always asks first. Deleting a folder is recursive in both `NodeFs` and `NoteIndex.removeFolders`.
 - Android filenames are case-insensitive.
 
 ## Editor
@@ -184,7 +173,6 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Own navigation (`ui/navigation/NavHost.kt`): one `ViewModelStore` and `SaveableStateProvider`
   per entry, cleared only once the destination is off the backstack and off screen, never by a rotation.
 - The `BackHandler` must be off when there is nothing to pop. The last composed back handler wins.
-- `GridViewModel.gridItems` is built by `ListInput.gridItems()`. A search shows no folder rows.
 - A destination is saved and restored with the activity, so it holds a path, never a note:
   the content would be old after the first key, and too large for the 1 MB Android allows.
 - Transitions are written out without `SizeTransform`.
@@ -203,6 +191,6 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - `debug` (`.debug`) and `nightly` (`.nightly`, shrunk like the release) are signed with the committed `nightly-signing-key.jks`, so they install over each other on every machine. `release` stays unsigned unless the key is passed in, as `release.yml` does.
 - `assembleNightly` belongs to the checks because only R8 shows whether JGit and jsch survive it. Both load classes by name, so `proguard-rules.pro` keeps all of them.
 - `:baselineprofile` must declare the app's build types, including `nightly`.
-- The baseline profile is committed in `app/src/main/generated/baselineProfiles/`, so release and nightly share it. `generateBaselineProfile` runs on every connected device and installs the release id over what is there: connect only the emulator, set up a repository with folders in that app first. Gradle uninstalls it after the release recording, so the nightly one finds an empty app and fails; leave it out with `-x :baselineprofile:connectedNonMinifiedNightlyAndroidTest -x :baselineprofile:collectNonMinifiedNightlyBaselineProfile`.
+- The baseline profile is committed in `app/src/main/generated/baselineProfiles/`, so release and nightly share it. `generateBaselineProfile` runs on every connected device and installs the release id over what is there: connect only the emulator, set up a repository with notes in that app first. Gradle uninstalls it after the release recording, so the nightly one finds an empty app and fails; leave it out with `-x :baselineprofile:connectedNonMinifiedNightlyAndroidTest -x :baselineprofile:collectNonMinifiedNightlyBaselineProfile`.
 - The launcher icon is `assets/app_icon.svg`; changing it means redrawing `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml` and all `mipmap-*` webp files.
 - Unit tests run with `isReturnDefaultValues`, so `android.util.Log` does not throw.

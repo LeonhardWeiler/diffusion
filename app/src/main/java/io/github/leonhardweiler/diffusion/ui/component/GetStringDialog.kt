@@ -40,8 +40,6 @@ fun GetStringDialog(
     label: String,
     actionText: String,
     defaultString: String = "",
-    singleLine: Boolean = true,
-    unExpandedOnValidation: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
     onValidation: (String) -> Unit,
 ) {
@@ -77,16 +75,14 @@ fun GetStringDialog(
                     overflow = TextOverflow.Ellipsis
                 )
             },
-            singleLine = singleLine,
+            singleLine = true,
             visualTransformation = if (keyboardType != KeyboardType.Password || passwordVisible)
                 VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             keyboardActions = KeyboardActions(
                 onDone = {
                     onValidation(name.text)
-                    if (unExpandedOnValidation) {
-                        expanded.value = false
-                    }
+                    expanded.value = false
                 }
             ),
             trailingIcon = when (keyboardType) {
@@ -115,9 +111,7 @@ fun GetStringDialog(
             text = actionText
         ) {
             onValidation(name.text)
-            if (unExpandedOnValidation) {
-                expanded.value = false
-            }
+            expanded.value = false
         }
     }
 }

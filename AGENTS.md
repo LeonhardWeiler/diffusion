@@ -11,7 +11,7 @@ If a rule here fights the task, say so and get sign-off before breaking it.
 
 ```bash
 just check                                               # what CI runs
-./gradlew testDebugUnitTest --tests '*PlatformTest*'     # one test class
+./gradlew testDebugUnitTest --tests '*RepoSyncTest*'     # one test class
 ./gradlew :app:generateBaselineProfile                   # emulator only, unplug the phone: see Build in docs/architecture.md
 ```
 
