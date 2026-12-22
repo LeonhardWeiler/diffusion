@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- JGit's http transport, which this ssh-only app never uses -->
+    <issue id="TrustAllX509TrustManager">
+        <ignore regexp="org\.eclipse\.jgit" />
+    </issue>
+</lint>

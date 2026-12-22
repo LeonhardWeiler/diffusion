@@ -1,5 +1,6 @@
 package io.github.leonhardweiler.diffusion
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.util.Log
 import kotlinx.coroutines.MainScope
@@ -9,6 +10,7 @@ private const val TAG = "MyApp"
 
 class MyApp : Application() {
     companion object {
+        @SuppressLint("StaticFieldLeak")
         lateinit var appModule: AppModule
     }
 

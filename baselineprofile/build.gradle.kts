@@ -7,6 +7,7 @@ android {
     namespace = "io.github.leonhardweiler.diffusion.baselineprofile"
 
     compileSdk = 37
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         // the same floor the app has; macrobenchmarks need 28 at the least

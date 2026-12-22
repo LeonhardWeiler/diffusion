@@ -103,7 +103,6 @@ sealed class NodeFs(
             return toResult {
                 Paths.get(target).createParentDirectories()
                 Files.move(pathFs, Paths.get(target))
-                Unit
             }
         }
     }
@@ -156,7 +155,6 @@ sealed class NodeFs(
             return toResult {
                 Paths.get(target).createParentDirectories()
                 Files.move(pathFs, Paths.get(target))
-                Unit
             }
         }
 

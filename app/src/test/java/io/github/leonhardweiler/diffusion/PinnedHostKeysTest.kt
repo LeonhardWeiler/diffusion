@@ -95,7 +95,7 @@ class PinnedHostKeysTest {
 
     @Test
     fun anOldPinWithoutAKeyTypeStillMatches() {
-        file.parentFile.mkdirs()
+        file.parentFile!!.mkdirs()
         file.writeText("github.com ${fingerprintOf(ed25519)}\n")
 
         assertEquals(HostKeyRepository.OK, pins.check("github.com", ed25519))
@@ -108,7 +108,7 @@ class PinnedHostKeysTest {
 
     @Test
     fun anOldPinOfAnotherKeyDoesNotRefuseTheHost() {
-        file.parentFile.mkdirs()
+        file.parentFile!!.mkdirs()
         file.writeText("github.com ${fingerprintOf(ecdsa)}\n")
 
         assertEquals(HostKeyRepository.OK, pins.check("github.com", ed25519))
@@ -120,7 +120,7 @@ class PinnedHostKeysTest {
 
     @Test
     fun anOldPinDoesNotWeakenTheOnesWrittenSince() {
-        file.parentFile.mkdirs()
+        file.parentFile!!.mkdirs()
         file.writeText("github.com ${fingerprintOf(ecdsa)}\n")
         pins.check("github.com", ed25519)
 
