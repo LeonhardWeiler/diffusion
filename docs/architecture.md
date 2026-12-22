@@ -132,5 +132,6 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - `debug` (`.debug`) and `nightly` (`.nightly`, shrunk like the release) are signed with the committed `nightly-signing-key.jks`, so they install over each other on every machine. `release` stays unsigned unless the key is passed in, as `release.yml` does.
 - `assembleNightly` belongs to the checks because only R8 shows whether JGit and jsch survive it. Both load classes by name, so `proguard-rules.pro` keeps all of them.
 - `:baselineprofile` must declare the app's build types, including `nightly`.
+- The baseline profile is committed in `app/src/main/generated/baselineProfiles/`, so release and nightly share it. `generateBaselineProfile` runs on every connected device and installs the release id over what is there: connect only the emulator, set up a repository with folders in that app first.
 - The launcher icon is `assets/app_icon.svg`; changing it means redrawing `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml` and all `mipmap-*` webp files.
 - Unit tests run with `isReturnDefaultValues`, so `android.util.Log` does not throw.

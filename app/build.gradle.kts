@@ -94,6 +94,11 @@ android {
     }
 }
 
+baselineProfile {
+    // one profile for release and nightly
+    mergeIntoMain = true
+}
+
 androidComponents {
     onVariants { variant ->
         // they inherit the release signing, whose key is not in the repository
