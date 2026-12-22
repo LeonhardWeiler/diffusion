@@ -3,7 +3,9 @@ package io.github.leonhardweiler.diffusion.ui.viewmodel.edit
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.TextRange
@@ -12,10 +14,18 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.data.index.Note
+import io.github.leonhardweiler.diffusion.manager.git.mergeTexts
 import io.github.leonhardweiler.diffusion.ui.viewmodel.viewModelFactory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
 
 private const val SAVE_DEBOUNCE_MS = 500L
@@ -31,17 +41,24 @@ internal fun saveDelayMillis(length: Int): Long {
         .coerceAtMost(MAX_SAVE_DEBOUNCE_MS)
 }
 
-open class TextVM(private val openedNote: Note) : ViewModel() {
+open class TextVM(private var openedNote: Note) : ViewModel() {
     private val repo = MyApp.appModule.activeRepo
     private val storageManager = repo.storageManager
     private val prefs = MyApp.appModule.appPreferences
 
-    @Volatile
-    private var savedNote = openedNote
+    private val saving = Mutex()
+
+    /** What [content] was typed on top of. */
+    private var savedText = openedNote.content
 
     val fileName = openedNote.fileName
 
     val content = TextFieldState(openedNote.content, TextRange(0))
+
+    private val _takenOver = mutableIntStateOf(0)
+
+    /** Counts the times a sync changed [content]. */
+    val takenOver: IntState get() = _takenOver
 
     open val inputTransformation: InputTransformation? = null
 
@@ -56,6 +73,10 @@ open class TextVM(private val openedNote: Note) : ViewModel() {
                 saveNow()
             }
         }
+
+        viewModelScope.launch {
+            repo.noteIndex.state.map { it.reads }.distinctUntilChanged().drop(1).collect { saveNow() }
+        }
     }
 
     fun setReadOnlyMode(value: Boolean) {
@@ -66,33 +87,44 @@ open class TextVM(private val openedNote: Note) : ViewModel() {
         }
     }
 
+    /** Also brings in what a sync wrote into the file. */
     fun saveNow() {
-        val text = content.text
-        if (text.contentEquals(savedNote.content)) return
+        storageManager.startWrite {
+            withContext(Dispatchers.Main) { saving.withLock { save() } }
+        }
+    }
 
-        val restored = text.contentEquals(openedNote.content)
-        val previous = savedNote
-        val note = Note.new(
-            relativePath = openedNote.relativePath,
-            content = text.toString(),
+    private suspend fun save() {
+        val text = content.text.toString()
+        val restored = text == openedNote.content
+        val typed = text != savedText
+
+        val note = openedNote.copy(
+            content = text,
             lastModifiedTimeMillis = if (restored) {
                 openedNote.lastModifiedTimeMillis
             } else {
                 Instant.now().toEpochMilli()
             },
-            id = openedNote.id,
         )
 
-        savedNote = note
+        val stored = withContext(Dispatchers.IO) { storageManager.updateNote(note, base = savedText) }
+            .getOrElse { return }
 
-        storageManager.startWrite {
-            storageManager.updateNote(note).onFailure {
-                // still unsaved, so leaving the note tries again
-                if (savedNote === note) savedNote = previous
-            }
+        savedText = stored.content
 
-            if (restored) storageManager.refreshChangeState()
+        if (stored.content != text) {
+            openedNote = stored
+            takeOver(mergeTexts(base = text, ours = content.text.toString(), theirs = stored.content))
         }
+
+        if (typed && restored) withContext(Dispatchers.IO) { storageManager.refreshChangeState() }
+    }
+
+    private fun takeOver(text: String) {
+        val edit = replacementBetween(content.text, text)
+        content.edit { replace(edit.start, edit.end, edit.text) }
+        _takenOver.intValue++
     }
 
     override fun onCleared() {
