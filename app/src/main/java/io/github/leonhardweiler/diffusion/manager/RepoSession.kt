@@ -5,7 +5,6 @@ import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
 import io.github.leonhardweiler.diffusion.data.index.Reminder
 import io.github.leonhardweiler.diffusion.data.index.holdingFiles
-import io.github.leonhardweiler.diffusion.data.index.remindersIn
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.data.repo.RepoStore
 import io.github.leonhardweiler.diffusion.data.repo.repoNameOf
@@ -19,8 +18,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onCompletion
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 
 private const val TAG = "RepoSession"
@@ -50,12 +47,7 @@ class RepoSession(
     /** All of them once read, the newest first. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val entries: StateFlow<List<Entry>> = noteIndex.state
-        .flatMapLatest { state ->
-            var read = emptyList<Entry>()
-            readEntries(state)
-                .onEach { read = it }
-                .onCompletion { stopped -> if (stopped == null && state.reads > 0) reminders.value = remindersIn(read) }
-        }
+        .flatMapLatest(::readEntries)
         .map(::holdingFiles)
         .flowOn(Dispatchers.Default)
         .stateIn(env.appScope, SharingStarted.WhileSubscribed(5_000), emptyList())

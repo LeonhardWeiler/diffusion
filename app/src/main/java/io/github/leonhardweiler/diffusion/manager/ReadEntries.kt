@@ -8,6 +8,7 @@ import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.endsInHead
 import io.github.leonhardweiler.diffusion.data.index.entryOf
 import io.github.leonhardweiler.diffusion.data.index.refsIn
+import io.github.leonhardweiler.diffusion.data.index.remindersIn
 import io.github.leonhardweiler.diffusion.data.index.streamOf
 import io.github.leonhardweiler.diffusion.data.index.writtenAt
 import io.github.leonhardweiler.diffusion.data.index.writtenIn
@@ -39,13 +40,27 @@ internal fun RepoSession.readEntries(state: IndexState): Flow<List<Entry>> = flo
         emit = { emit(it) },
     )
 
-    val unknown = notes.filter { writtenIn(it.fileName) == null && it.fileName !in undated }
-    if (unknown.isNotEmpty()) {
-        show()
+    show()
 
-        val committed = gitManager.firstCommitTimes(unknown.mapTo(HashSet()) { it.fileName })
-        unknown.forEach {
-            undated[it.fileName] = writtenAt(committed[it.fileName] ?: it.lastModifiedTimeMillis)
+    val unknown = notes.filter { writtenIn(it.fileName) == null && it.fileName !in undated }
+    known += readFiles(
+        rootPath = state.rootPath,
+        files = unknown
+            .filter { known[it.relativePath]?.first != it.lastModifiedTimeMillis }
+            .map { it to writtenAt(it.lastModifiedTimeMillis) },
+    )
+
+    // before the commits are asked for, as those may wait for a whole sync
+    if (state.reads > 0) reminders.value = remindersIn(notes.mapNotNull { known[it.relativePath]?.second })
+
+    if (unknown.isEmpty()) return@flow
+
+    val committed = gitManager.firstCommitTimes(unknown.mapTo(HashSet()) { it.fileName })
+    unknown.forEach { note ->
+        val written = writtenAt(committed[note.fileName] ?: note.lastModifiedTimeMillis)
+        undated[note.fileName] = written
+        known[note.relativePath]?.let { (time, entry) ->
+            known[note.relativePath] = time to entry.copy(written = written)
         }
     }
 
