@@ -143,7 +143,6 @@ internal class RepoSync(
     }
 
     private suspend fun fail(message: String?) {
-        message?.let { Log.e(TAG, it) }
         _state.emit(SyncState.Error(message, announce = announceErrors))
     }
 
@@ -158,7 +157,7 @@ internal class RepoSync(
                 err.type == GitExceptionType.NetworkUnreachable
 
         if (transient) {
-            Log.d(TAG, "sync: no network, and nobody asked: ${err.message}")
+            Log.d(TAG, "sync: no network, and nobody asked")
             _state.emit(SyncState.Idle)
             return
         }

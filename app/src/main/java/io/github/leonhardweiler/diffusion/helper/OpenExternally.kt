@@ -52,7 +52,7 @@ fun openUrlInBrowser(context: Context, url: String) {
     try {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {
-        Log.e(TAG, "nothing can open $url", e)
+        Log.e(TAG, "nothing can open the link")
         MyApp.appModule.uiHelper.makeToast(
             MyApp.appModule.uiHelper.getString(R.string.error_no_app_for_link)
         )

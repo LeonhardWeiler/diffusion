@@ -15,6 +15,8 @@ enum class GitExceptionType {
     Other
 }
 
+private const val LOGGED_FRAMES = 10
+
 /** What every failure of [GitManager] arrives as, with a localized message. */
 class GitException(
     val type: GitExceptionType,
@@ -54,6 +56,13 @@ internal fun isNetworkFailure(e: Throwable): Boolean {
 
     return false
 }
+
+/** For the log: JGit writes the remote url into the messages of its exceptions. */
+internal fun withoutMessages(e: Throwable): String =
+    generateSequence(e) { it.cause }.joinToString("\ncaused by ") { cause ->
+        cause.stackTrace.take(LOGGED_FRAMES)
+            .fold(cause.javaClass.name) { text, frame -> "$text\n    at $frame" }
+    }
 
 internal fun detail(e: Throwable): String =
     e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName

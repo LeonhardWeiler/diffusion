@@ -11,9 +11,7 @@ sealed class Cred : Parcelable {
         val privateKey: String,
         val passphrase: String?,
     ) : Cred() {
-        override fun toString(): String {
-            return "Ssh(publicKey=$publicKey, privateKeyLen=${privateKey.length}, passphraseLen=${passphrase?.length})"
-        }
+        override fun toString() = "Ssh"
     }
 }
 
