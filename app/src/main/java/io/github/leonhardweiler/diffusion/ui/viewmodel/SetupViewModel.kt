@@ -270,12 +270,9 @@ class SetupViewModel : ViewModel() {
 
         val git = session.gitManager
 
-        git.commitAll(
-            session.gitAuthor(),
-            fallbackMessage = "Sync from Diffusion"
-        ).onFailure { return failure(it) }
-
-        git.pull(cred, session.gitAuthor()).onFailure { return failure(it) }
+        git.commitAll(session.gitAuthor()).onFailure { return failure(it) }
+        git.fetch(cred).onFailure { return failure(it) }
+        git.mergeFetched(session.gitAuthor()).onFailure { return failure(it) }
 
         return git.push(cred)
     }

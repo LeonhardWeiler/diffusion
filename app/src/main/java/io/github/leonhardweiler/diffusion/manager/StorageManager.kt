@@ -40,10 +40,13 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
 
     private val locker = Mutex()
 
+    private val syncing = Mutex()
+
     private val sync = RepoSync(
         repo = repo,
         env = env,
-        refreshLocalChanges = ::refreshLocalChanges,
+        files = locker,
+        refreshLocalChanges = ::refreshChangeState,
         rebuildIndex = { rebuildIndexWithoutLocker() },
     )
 
@@ -82,13 +85,13 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
      * @param announceErrors false for the syncs that run on their own when the
      * app is opened and closed.
      */
-    suspend fun syncWithRemote(announceErrors: Boolean = true): Result<Unit> {
+    suspend fun syncWithRemote(announceErrors: Boolean = true): Result<Unit> = syncing.withLock {
         // leaving the app writes the open note and syncs in the same scope, and
         // whichever reached the lock first won: the last thing typed then went
         // out one sync late
         lastWrite?.join()
 
-        return locker.withLock { sync.run(announceErrors) }
+        sync.run(announceErrors)
     }
 
     /** Every note write goes through here, for the join above. */
