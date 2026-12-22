@@ -76,6 +76,9 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   so a corrected typo does not overwrite a date picked by hand.
 - Ticking off or dating rewrites the one file like any edit, through `startWrite`.
 - `NoteIndex` holds no text, `StreamViewModel` holds the first 2000 bytes of every note, read newest first.
+- Search in the stream: `#` tag, `!` kind, `:` date. The same sign widens, different ones and words narrow.
+  Only filters that still leave an entry are offered. A tag stays a word if it is typed without being picked.
+  Words are looked up in those 2000 bytes first, then in the whole of longer notes, so hits can still arrive above.
 - Undated files appear only once git said when they came, so nothing jumps.
 - The half-written message lives in `.git/diffusion-draft`, so it is neither synced nor backed up.
   A sent text stays in it until its file is written: an interruption can leave a message twice, never lose it.
