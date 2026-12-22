@@ -26,8 +26,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,11 +46,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
+import io.github.leonhardweiler.diffusion.data.index.dueIn
 import io.github.leonhardweiler.diffusion.helper.openFileWithAnotherApp
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import io.github.leonhardweiler.diffusion.ui.screen.app.grid.SyncButton
 import io.github.leonhardweiler.diffusion.ui.viewmodel.StreamViewModel
 import kotlinx.coroutines.launch
+import java.io.Serializable
+
+/** What is being picked for an entry. */
+internal data class Picking(val relativePath: String, val what: Picker) : Serializable
+
+internal enum class Picker { Tag, Due }
 
 @Composable
 fun StreamScreen(
@@ -60,9 +69,12 @@ fun StreamScreen(
     val context = LocalContext.current
 
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    var tagging by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf<Picking?>(null) }
+    var onlyTasks by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = tagging != null) { tagging = null }
+    BackHandler(enabled = onlyTasks || picking != null) {
+        if (picking != null) picking = null else onlyTasks = false
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.saveDraft()
@@ -79,33 +91,48 @@ fun StreamScreen(
                     .consumeWindowInsets(padding)
                     .imePadding()
             ) {
-                val listState = rememberLazyListState()
+                val streamState = rememberLazyListState()
+                val tasksState = rememberLazyListState()
+                val listState = if (onlyTasks) tasksState else streamState
+                val openTasks by vm.openTasks.collectAsState()
+                val formats = rememberEntryFormats()
                 val scope = rememberCoroutineScope()
 
                 EntryList(
                     vm = vm,
+                    rows = if (onlyTasks) openTasks else vm.rows.collectAsState().value,
                     listState = listState,
+                    formats = formats,
                     onEntryClick = { entry ->
-                        tagging = null
+                        picking = null
                         if (entry.isNote) opened = entry.relativePath
                         else openFileWithAnotherApp(context, vm.absolutePath(entry))
                     },
-                    tagging = tagging,
-                    onTag = { path -> tagging = path.takeIf { it != tagging } },
+                    picking = picking,
+                    onPicking = { new -> picking = new.takeIf { it != picking } },
                     modifier = Modifier.weight(1f),
                 )
 
                 UndoBar(vm)
                 TagSuggestions(vm.draft, vm.tags.collectAsState().value)
 
+                if (!onlyTasks) DraftDueOffer(vm, formats)
+
+                val isWriting by remember { derivedStateOf { vm.draft.text.isNotBlank() } }
+                if (!isWriting) OpenTasksButton(openTasks, onlyTasks) {
+                    picking = null
+                    onlyTasks = it
+                }
+
                 MessageInput(
                     draft = vm.draft,
-                    onFocus = { tagging = null },
+                    placeholder = if (onlyTasks) R.string.new_task else R.string.write_something,
+                    onFocus = { picking = null },
                     onSend = {
                         scope.launch { listState.scrollToItem(0) }
-                        vm.send()
+                        vm.send(asTask = onlyTasks)
                     },
-                    onExpand = { vm.send(onSent = onEditClick) },
+                    onExpand = { vm.send(asTask = onlyTasks, onSent = onEditClick) },
                 )
             }
         }
@@ -171,28 +198,32 @@ private fun UndoBar(vm: StreamViewModel) {
     ) {
         Text(
             modifier = Modifier.weight(1f),
-            text = done.tag?.let { stringResource(R.string.tagged_with, it) }
-                ?: stringResource(R.string.tag_removed),
+            text = done.tag?.let { stringResource(done.text, it) } ?: stringResource(done.text),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        TextButton(onClick = vm::undoRetag) { Text(stringResource(R.string.undo)) }
+        TextButton(onClick = vm::undoLast) { Text(stringResource(R.string.undo)) }
     }
+}
+
+@Composable
+private fun DraftDueOffer(vm: StreamViewModel, formats: EntryFormats) {
+    val due by remember(vm, formats) { derivedStateOf { dueIn(vm.draft.text, formats.now) } }
+
+    due?.let { DueOffer(it, formats, isAccepted = vm.isTask.value) { accepted -> vm.isTask.value = accepted } }
 }
 
 @Composable
 private fun EntryList(
     vm: StreamViewModel,
+    rows: List<StreamRow>,
     listState: LazyListState,
+    formats: EntryFormats,
     onEntryClick: (Entry) -> Unit,
-    tagging: String?,
-    onTag: (relativePath: String?) -> Unit,
+    picking: Picking?,
+    onPicking: (Picking?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // read here, not in the list: SideEffect has to run for every new row
-    val rows = vm.rows.collectAsState().value
-    val formats = rememberEntryFormats()
-
     // the list holds on to the row it shows, so a new one would arrive out of sight
     SideEffect {
         if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
@@ -224,22 +255,40 @@ private fun EntryList(
                         entry = row.entry,
                         formats = formats,
                         onClick = { onEntryClick(row.entry) },
-                        onTag = { onTag(path) },
+                        onTag = { onPicking(Picking(path, Picker.Tag)) },
+                        onDue = { onPicking(Picking(path, Picker.Due)) },
+                        onTask = { task ->
+                            onPicking(null)
+                            vm.startTask(path, row.entry.task, task)
+                        },
                     )
 
-                    if (tagging == path) {
-                        fun move(moves: Map<String, String>) {
-                            onTag(null)
-                            vm.startRetag(moves)
+                    when (picking) {
+                        Picking(path, Picker.Tag) -> {
+                            fun move(moves: Map<String, String>) {
+                                onPicking(null)
+                                vm.startRetag(moves)
+                            }
+
+                            TagPicker(
+                                modifier = Modifier.padding(bottom = 16.dp),
+                                current = row.entry.tag,
+                                tags = vm.tags.collectAsState().value,
+                                onPick = { move(vm.retagging(path, it)) },
+                                onRename = { tag, newTag -> move(vm.renaming(tag, newTag)) },
+                            )
                         }
 
-                        TagPicker(
-                            modifier = Modifier.padding(bottom = 16.dp),
-                            current = row.entry.tag,
-                            tags = vm.tags.collectAsState().value,
-                            onPick = { move(vm.retagging(path, it)) },
-                            onRename = { tag, newTag -> move(vm.renaming(tag, newTag)) },
-                        )
+                        Picking(path, Picker.Due) -> row.entry.task?.let { task ->
+                            DuePicker(
+                                modifier = Modifier.padding(bottom = 16.dp),
+                                due = task.due,
+                                onPick = { due ->
+                                    onPicking(null)
+                                    vm.startTask(path, task, task.copy(due = due))
+                                },
+                            )
+                        }
                     }
                 }
                 is StreamRow.Day -> DayHeading(row.day, formats)

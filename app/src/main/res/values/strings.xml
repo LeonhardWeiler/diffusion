@@ -18,6 +18,7 @@
     <string name="write_something">Write something</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
+    <string name="tomorrow">Tomorrow</string>
 
     <string name="tag">Tag</string>
     <string name="change_tag">Change the tag</string>
@@ -29,6 +30,34 @@
     <string name="tagged_with">Now in #%1$s</string>
     <string name="tag_removed">Tag removed</string>
     <string name="undo">Undo</string>
+
+    <string name="new_task">New task</string>
+    <string name="make_task">Make it a task</string>
+    <string name="now_a_task">Now a task</string>
+    <string name="no_longer_a_task">No longer a task</string>
+    <string name="done">Done</string>
+    <string name="open_again">Open again</string>
+    <string name="date_changed">Date changed</string>
+    <string name="change_date">Change the date</string>
+    <string name="no_date_yet">When?</string>
+    <string name="in_a_week">In 1 week</string>
+    <string name="another_day">Another day</string>
+    <string name="time">Time</string>
+    <string name="no_time">No time</string>
+    <string name="no_date">No date</string>
+    <string name="due_now">Due now</string>
+    <plurals name="overdue_for_days">
+        <item quantity="one">Overdue for %1$d day</item>
+        <item quantity="other">Overdue for %1$d days</item>
+    </plurals>
+    <plurals name="overdue_for_hours">
+        <item quantity="one">Overdue for %1$d hour</item>
+        <item quantity="other">Overdue for %1$d hours</item>
+    </plurals>
+    <string name="task_due">Task: %1$s</string>
+    <string name="to_do">%1$d to do</string>
+    <string name="to_do_first">%1$d to do: %2$s</string>
+    <string name="nothing_to_do">Nothing to do</string>
 
     <string name="system_theme">System</string>
     <string name="light_theme">Light</string>

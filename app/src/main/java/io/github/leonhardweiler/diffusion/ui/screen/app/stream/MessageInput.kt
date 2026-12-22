@@ -1,5 +1,6 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,7 @@ private const val MAX_LINES = 6
 @Composable
 internal fun MessageInput(
     draft: TextFieldState,
+    @StringRes placeholder: Int,
     onFocus: () -> Unit,
     onSend: () -> Unit,
     onExpand: () -> Unit,
@@ -66,7 +68,7 @@ internal fun MessageInput(
                 Box {
                     if (draft.text.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.write_something),
+                            text = stringResource(placeholder),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

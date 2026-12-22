@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -47,7 +48,7 @@ import io.github.leonhardweiler.diffusion.ui.component.GetStringDialog
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 
 private val ChipShape = RoundedCornerShape(6.dp)
-private val ButtonShape = RoundedCornerShape(12.dp)
+internal val ButtonShape = RoundedCornerShape(12.dp)
 
 /** Without a [tag] it is the button to set one. */
 @Composable
@@ -56,21 +57,32 @@ internal fun TagChip(tag: String?, onClick: (() -> Unit)? = null) {
         if (tag == null) MaterialTheme.colorScheme.surfaceContainerHighest
         else hue(tag, dark = 0.27f, light = 0.82f)
 
+    Chip(
+        text = tag?.let { "#$it" } ?: stringResource(R.string.tag),
+        background = background,
+        color = if (tag == null) MaterialTheme.colorScheme.onSurfaceVariant
+        else hue(tag, dark = 0.88f, light = 0.22f),
+        clickLabel = stringResource(R.string.change_tag),
+        onClick = onClick,
+    )
+}
+
+@Composable
+internal fun Chip(text: String, background: Color, color: Color, clickLabel: String, onClick: (() -> Unit)?) {
     Text(
         modifier = Modifier
             .clip(ChipShape)
             .background(background)
             .then(
                 if (onClick == null) Modifier
-                else Modifier.clickable(onClickLabel = stringResource(R.string.change_tag), onClick = onClick)
+                else Modifier.clickable(onClickLabel = clickLabel, onClick = onClick)
             )
             .padding(horizontal = 6.dp, vertical = 2.dp),
-        text = tag?.let { "#$it" } ?: stringResource(R.string.tag),
+        text = text,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelLarge,
-        color = if (tag == null) MaterialTheme.colorScheme.onSurfaceVariant
-        else hue(tag, dark = 0.88f, light = 0.22f),
+        color = color,
     )
 }
 

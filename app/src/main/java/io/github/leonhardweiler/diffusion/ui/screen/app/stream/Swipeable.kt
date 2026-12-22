@@ -24,46 +24,55 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 
 private val Near = 48.dp
-private val Furthest = 72.dp
+private val Far = 112.dp
+private val Overshoot = 24.dp
 
-/** Slides to the left with the finger and back. [content] gets the modifier of the part that slides. */
+/** Slides with the finger and back. To the right only with an [endIcon], and further. [content] gets the modifier of the part that slides. */
 @Composable
 internal fun Swipeable(
-    icon: ImageVector,
-    onSwiped: () -> Unit,
+    startIcon: ImageVector,
+    onSwipedToStart: () -> Unit,
+    endIcon: ImageVector?,
+    onSwipedToEnd: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable (Modifier) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val near = with(density) { Near.toPx() }
-    val furthest = with(density) { Furthest.toPx() }
+    val far = with(density) { Far.toPx() }
+    val overshoot = with(density) { Overshoot.toPx() }
 
     var offset by remember { mutableFloatStateOf(0f) }
-    val isMoved by remember { derivedStateOf { offset < 0f } }
+    val icon = remember(startIcon, endIcon) {
+        derivedStateOf { if (offset < 0f) startIcon else if (offset > 0f) endIcon else null }
+    }.value
+
+    fun isFarEnough() = offset <= -near || offset >= far
 
     Box(
         modifier = modifier.draggable(
             state = rememberDraggableState { delta ->
-                val wasFar = offset <= -near
-                offset = (offset + delta).coerceIn(-furthest, 0f)
-                if (!wasFar && offset <= -near) {
+                val wasFarEnough = isFarEnough()
+                offset = (offset + delta).coerceIn(-near - overshoot, if (endIcon == null) 0f else far + overshoot)
+                if (!wasFarEnough && isFarEnough()) {
                     haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                 }
             },
             orientation = Orientation.Horizontal,
             onDragStopped = {
-                if (offset <= -near) onSwiped()
+                if (offset <= -near) onSwipedToStart()
+                if (offset >= far) onSwipedToEnd()
                 animate(offset, 0f) { value, _ -> offset = value }
             },
         ),
     ) {
-        if (isMoved) {
+        if (icon != null) {
             Icon(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 16.dp)
-                    .graphicsLayer { alpha = if (offset <= -near) 1f else 0.4f },
+                    .align(if (icon == startIcon) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(horizontal = 16.dp)
+                    .graphicsLayer { alpha = if (isFarEnough()) 1f else 0.4f },
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,

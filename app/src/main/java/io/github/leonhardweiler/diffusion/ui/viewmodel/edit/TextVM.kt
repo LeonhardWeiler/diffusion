@@ -16,6 +16,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.data.index.Note
+import io.github.leonhardweiler.diffusion.data.index.Task
+import io.github.leonhardweiler.diffusion.data.index.newDueIn
+import io.github.leonhardweiler.diffusion.data.index.splitHead
+import io.github.leonhardweiler.diffusion.data.index.taskOf
+import io.github.leonhardweiler.diffusion.data.index.withTask
 import io.github.leonhardweiler.diffusion.manager.ExtensionType
 import io.github.leonhardweiler.diffusion.manager.extensionType
 import io.github.leonhardweiler.diffusion.manager.git.mergeTexts
@@ -31,6 +36,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDateTime
 
 private const val SAVE_DEBOUNCE_MS = 500L
 
@@ -52,12 +58,24 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
 
     private val saving = Mutex()
 
-    /** What [content] was typed on top of. */
+    /** What [text] was typed on top of. */
     private var savedText = openedNote.content
 
     val fileName = openedNote.fileName
 
-    val content = TextFieldState(openedNote.content, TextRange(0))
+    /** The task, which is in the file but not in [content]. */
+    private var head = splitHead(openedNote.content).first
+
+    val openedText = openedNote.content.drop(head.length)
+
+    val content = TextFieldState(openedText, TextRange(0))
+
+    private val _task = mutableStateOf(taskOf(openedNote.content))
+    val task: State<Task?> get() = _task
+
+    private var datedText = openedText
+
+    private fun text() = head + content.text
 
     private val _takenOver = mutableIntStateOf(0)
 
@@ -91,6 +109,34 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
         }
     }
 
+    fun setTask(task: Task?) {
+        show(withTask(text(), task))
+        saveNow()
+    }
+
+    private fun show(text: String) {
+        val (newHead, body) = splitHead(text)
+        head = newHead
+        _task.value = taskOf(text)
+
+        val edit = replacementBetween(content.text, body)
+        if (edit.start < edit.end || edit.text.isNotEmpty()) {
+            content.edit { replace(edit.start, edit.end, edit.text) }
+        }
+    }
+
+    /** A task moves only if its text names another date than before, not if somebody corrects a typo. */
+    private fun followDate() {
+        val task = _task.value?.takeUnless { it.isDone } ?: return
+        val body = content.text.toString()
+        if (body == datedText) return
+
+        newDueIn(datedText, body, LocalDateTime.now())?.let { due ->
+            show(withTask(text(), task.copy(due = due)))
+            datedText = body
+        }
+    }
+
     /** Also brings in what a sync wrote into the file. */
     fun saveNow() {
         storageManager.startWrite {
@@ -120,7 +166,9 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
     }
 
     private suspend fun save() {
-        val text = content.text.toString()
+        followDate()
+
+        val text = text()
         val restored = text == openedNote.content
         val typed = text != savedText
 
@@ -140,15 +188,14 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
 
         if (stored.content != text) {
             openedNote = stored
-            takeOver(mergeTexts(base = text, ours = content.text.toString(), theirs = stored.content))
+            takeOver(mergeTexts(base = text, ours = text(), theirs = stored.content))
         }
 
         if (typed && restored) withContext(Dispatchers.IO) { storageManager.refreshChangeState() }
     }
 
     private fun takeOver(text: String) {
-        val edit = replacementBetween(content.text, text)
-        content.edit { replace(edit.start, edit.end, edit.text) }
+        show(text)
         _takenOver.intValue++
     }
 
