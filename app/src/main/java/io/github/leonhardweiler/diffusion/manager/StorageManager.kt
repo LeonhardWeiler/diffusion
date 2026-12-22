@@ -9,6 +9,8 @@ import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
 import io.github.leonhardweiler.diffusion.helper.getParentPath
+import io.github.leonhardweiler.diffusion.manager.git.mergeTexts
+import io.github.leonhardweiler.diffusion.utils.toResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import kotlin.Result.Companion.failure
 import kotlin.Result.Companion.success
 
@@ -105,10 +108,26 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
         index.loadNote(relativePath) ?: null.also { complain(R.string.error_note_not_found) }
     }
 
-    suspend fun updateNote(note: Note): Result<Unit> = locker.withLock {
-        Log.d(TAG, "updateNote: $note")
+    /** Saves [note], typed on top of [base], next to what a sync wrote since, and returns what the file holds. */
+    suspend fun updateNote(note: Note, base: String): Result<Note> = locker.withLock {
+        Log.d(TAG, "updateNote: ${note.relativePath}")
 
-        update { writeNote(note) }
+        val file = note.toFileFs(repoPath)
+        val onDisk = toResult { if (file.exist()) file.readText() else base }
+            .orComplain(R.string.error_write_file)
+            .getOrElse { return@withLock failure(it) }
+
+        val merged = mergeTexts(base = base, ours = note.content, theirs = onDisk)
+        if (note.content == base) return@withLock success(
+            if (merged == base) note
+            else note.copy(content = merged, lastModifiedTimeMillis = file.lastModifiedTime().toMillis())
+        )
+
+        val stored = if (merged == note.content) note else {
+            note.copy(content = merged, lastModifiedTimeMillis = Instant.now().toEpochMilli())
+        }
+
+        update { writeNote(stored).map { stored } }
     }
 
     suspend fun createNote(note: Note): Result<Unit> = locker.withLock {

@@ -120,7 +120,7 @@ class RepoSyncTest : GitFixture() {
         val typing = CompletableDeferred<Unit>()
         storage.startWrite {
             typing.await()
-            storage.updateNote(note("note.md", "last word"))
+            storage.updateNote(note("note.md", "last word"), base = "old")
         }
 
         val opened = async(Dispatchers.Unconfined) { storage.openNote("note.md") }
@@ -248,9 +248,46 @@ class RepoSyncTest : GitFixture() {
         storage.createNote(note("note.md", "old"))
         git.write(".git/diffusion-write/in the way", "")
 
-        assertTrue(storage.updateNote(note("note.md", "new")).isFailure)
+        assertTrue(storage.updateNote(note("note.md", "new"), base = "old").isFailure)
 
         assertEquals("old", git.read("note.md"))
+    }
+
+    @Test
+    fun typingOnKeepsWhatASyncBroughtIn() = syncTest {
+        val opened = "title\n\nlast\n"
+        storage.createNote(note("note.md", opened))
+        git.write("note.md", "title\n\nlast\ntheirs\n")
+
+        val stored = storage.updateNote(note("note.md", "my title\n\nlast\n"), base = opened)
+
+        assertEquals("my title\n\nlast\ntheirs\n", git.read("note.md"))
+        assertEquals("my title\n\nlast\ntheirs\n", stored.getOrThrow().content)
+    }
+
+    @Test
+    fun anUntouchedOpenNoteTakesOverTheFileAndWritesNothing() = syncTest {
+        storage.createNote(note("note.md", "old"))
+        storage.createNote(note("gone.md", "old"))
+        storage.syncWithRemote()
+        git.write("note.md", "theirs")
+        git.file("gone.md").delete()
+
+        assertEquals("theirs", storage.updateNote(note("note.md", "old"), base = "old").getOrThrow().content)
+        assertEquals("old", storage.updateNote(note("gone.md", "old"), base = "old").getOrThrow().content)
+
+        assertEquals("theirs", git.read("note.md"))
+        assertFalse(git.file("gone.md").exists())
+    }
+
+    @Test
+    fun aNoteDeletedWhileTypingComesBack() = syncTest {
+        storage.createNote(note("note.md", "old"))
+        git.file("note.md").delete()
+
+        storage.updateNote(note("note.md", "typed"), base = "old")
+
+        assertEquals("typed", git.read("note.md"))
     }
 
     @Test

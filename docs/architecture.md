@@ -66,6 +66,9 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   With `syncOnlyOnWifi` it treats a metered network as offline; the cloud button ignores that setting.
 - `refreshLocalChanges()` runs before `SyncState.Ok` is emitted.
 - `push` throws for every `RemoteRefUpdate` that is not `OK` or `UP_TO_DATE`.
+- A sync may change the note that is open. `updateNote` gets the text the editor started from and merges both
+  (`mergeTexts`, by line, conflict markers as in a sync) under the lock; the editor takes the result over at the caret.
+  A finished read of the repository does the same for a note nobody typed in.
 - An empty repository is valid: no assumed `main`, no assumed commit.
 - A commit always has an author: `GitAuthor.orFallback` in `setIdent`.
 - Merge uses `setCommit(false)`; a conflict throws `MergeConflictException` and is written into the notes.

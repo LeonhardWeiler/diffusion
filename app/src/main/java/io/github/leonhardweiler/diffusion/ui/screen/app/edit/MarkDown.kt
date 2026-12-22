@@ -60,14 +60,16 @@ fun MarkDownContent(
         mutableStateOf(if (isReadOnlyModeActive) vm.content.text.toString() else "")
     }
 
-    LaunchedEffect(isReadOnlyModeActive) {
+    val takenOver = vm.takenOver.intValue
+
+    LaunchedEffect(isReadOnlyModeActive, takenOver) {
         if (isReadOnlyModeActive) readText = vm.content.text.toString()
     }
 
     val markdownState = rememberMarkdownState(readText)
 
     // a tick must not reach the parser; "[ ]" and "[x]" have the same length, so offsets stay valid
-    val ticked = remember(readText) { mutableStateMapOf<Int, Boolean>() }
+    val ticked = remember(readText, takenOver) { mutableStateMapOf<Int, Boolean>() }
 
     if (isReadOnlyModeActive) {
         SelectionContainer {
