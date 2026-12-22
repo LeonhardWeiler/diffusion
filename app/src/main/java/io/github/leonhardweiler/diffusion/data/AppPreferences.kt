@@ -2,6 +2,7 @@ package io.github.leonhardweiler.diffusion.data
 
 import android.content.Context
 import io.github.leonhardweiler.diffusion.manager.PreferencesManager
+import io.github.leonhardweiler.diffusion.manager.PreferencesManager.Companion.editor
 import io.github.leonhardweiler.diffusion.ui.model.Cred
 import io.github.leonhardweiler.diffusion.ui.model.CredType
 import io.github.leonhardweiler.diffusion.ui.theme.Theme
@@ -42,6 +43,13 @@ class AppPreferences(
                 passphrase = this.passphrase.get().ifEmpty { null }
             )
         }
+    }
+
+    suspend fun forgetCred() = dataStore.editor {
+        credType.forget()
+        publicKey.forget()
+        privateKey.forget()
+        passphrase.forget()
     }
 
     val syncOnOpenAndClose = booleanPreference("syncOnOpenAndClose", true)

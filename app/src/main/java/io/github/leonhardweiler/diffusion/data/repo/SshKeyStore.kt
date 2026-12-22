@@ -5,9 +5,11 @@ import androidx.datastore.preferences.core.Preferences
 import io.github.leonhardweiler.diffusion.manager.PreferencesManager
 import io.github.leonhardweiler.diffusion.manager.PreferencesManager.Companion.editor
 import io.github.leonhardweiler.diffusion.ui.model.Cred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -24,7 +26,10 @@ data class StoredSshKey(
     )
 }
 
-class SshKeyStore(context: Context) : PreferencesManager(context, "ssh_keys") {
+class SshKeyStore(
+    context: Context,
+    private val vault: KeyVault = KeyVault(),
+) : PreferencesManager(context, "ssh_keys") {
     private val keyIds = stringPreference("sshKeyIds")
 
     private val perKey = mutableMapOf<String, KeyPrefs>()
@@ -34,14 +39,19 @@ class SshKeyStore(context: Context) : PreferencesManager(context, "ssh_keys") {
 
     private inner class KeyPrefs(val id: String) {
         val publicKey = stringPreference("sshKey.$id.public")
-        val privateKey = stringPreference("sshKey.$id.private")
-        val passphrase = stringPreference("sshKey.$id.passphrase")
+        val privateKey = stringPreference("sshKey.$id.sealedPrivate")
+        val passphrase = stringPreference("sshKey.$id.sealedPassphrase")
+        val plainPrivateKey = stringPreference("sshKey.$id.private")
+        val plainPassphrase = stringPreference("sshKey.$id.passphrase")
 
         fun read(preferences: Preferences) = StoredSshKey(
             id = id,
             publicKey = publicKey.valueIn(preferences),
-            privateKey = privateKey.valueIn(preferences),
-            passphrase = passphrase.valueIn(preferences).ifEmpty { null },
+            privateKey = plainPrivateKey.valueIn(preferences)
+                .ifEmpty { vault.open(privateKey.valueIn(preferences)) },
+            passphrase = plainPassphrase.valueIn(preferences)
+                .ifEmpty { vault.open(passphrase.valueIn(preferences)) }
+                .ifEmpty { null },
         )
     }
 
@@ -51,6 +61,7 @@ class SshKeyStore(context: Context) : PreferencesManager(context, "ssh_keys") {
     val keys: Flow<List<StoredSshKey>> = dataStore.data
         .map { preferences -> idsIn(preferences).map { prefsOf(it).read(preferences) } }
         .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
 
     suspend fun all(): List<StoredSshKey> = keys.first()
 
@@ -69,19 +80,32 @@ class SshKeyStore(context: Context) : PreferencesManager(context, "ssh_keys") {
     }
 
     suspend fun replace(id: String, cred: Cred.Ssh) {
-        val ids = all().map { it.id }
-        if (id !in ids) return
-
-        write(id, cred, ids)
+        write(id, cred, (all().map { it.id } + id).distinct())
     }
 
     private suspend fun write(id: String, cred: Cred.Ssh, ids: List<String>) {
         val prefs = prefsOf(id)
         dataStore.editor {
             prefs.publicKey.value = cred.publicKey
-            prefs.privateKey.value = cred.privateKey
-            prefs.passphrase.value = cred.passphrase.orEmpty()
+            prefs.privateKey.value = vault.seal(cred.privateKey)
+            prefs.passphrase.value = vault.seal(cred.passphrase.orEmpty())
+            prefs.plainPrivateKey.forget()
+            prefs.plainPassphrase.forget()
             keyIds.value = ids.joinToString("\n")
+        }
+    }
+
+    /** Keys of a version that stored them in plain text. */
+    suspend fun sealPlainKeys() {
+        dataStore.editor {
+            keyIds.value.lineSequence().filter { it.isNotEmpty() }.map(::prefsOf)
+                .filter { it.plainPrivateKey.value.isNotEmpty() }
+                .forEach {
+                    it.privateKey.value = vault.seal(it.plainPrivateKey.value)
+                    it.passphrase.value = vault.seal(it.plainPassphrase.value)
+                    it.plainPrivateKey.forget()
+                    it.plainPassphrase.forget()
+                }
         }
     }
 
@@ -93,6 +117,8 @@ class SshKeyStore(context: Context) : PreferencesManager(context, "ssh_keys") {
             prefs.publicKey.forget()
             prefs.privateKey.forget()
             prefs.passphrase.forget()
+            prefs.plainPrivateKey.forget()
+            prefs.plainPassphrase.forget()
             keyIds.value = kept.joinToString("\n")
         }
     }

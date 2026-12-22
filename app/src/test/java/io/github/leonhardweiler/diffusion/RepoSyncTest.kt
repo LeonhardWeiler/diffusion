@@ -1,7 +1,6 @@
 package io.github.leonhardweiler.diffusion
 
 import android.content.Context
-import android.content.ContextWrapper
 import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.repo.RepoStore
 import io.github.leonhardweiler.diffusion.data.repo.SshKeyStore
@@ -59,10 +58,7 @@ class RepoSyncTest : GitFixture() {
     }
 
     private fun syncTest(body: suspend TestScope.() -> Unit) = runTest {
-        val context = object : ContextWrapper(null) {
-            override fun getApplicationContext(): Context = this
-            override fun getFilesDir() = File(root, "files")
-        }
+        val context = FilesContext(File(root, "files"))
         val environment = RepoEnvironment(
             context = context,
             store = RepoStore(context),

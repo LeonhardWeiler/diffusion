@@ -30,6 +30,9 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 
 - A repository is a `RepoConfig` in `RepoStore`, every field a DataStore preference keyed by its id.
   Its name is its folder (`repoNameOf`). Ssh keys live in `SshKeyStore`, shared between repositories.
+- The private ssh key and its passphrase are sealed with a key from the Android Keystore (`KeyVault`).
+  The ssh key itself cannot live there: JSch signs with it. `ssh_keys` is excluded from backups,
+  as another device could not open it. A key that cannot be opened reads as empty; Regenerate replaces it.
 - Every repository is opened; only the shown one reads its working tree (`showsItsNotes`).
 - `RepoManager.active` is never null; `RepoSession.none` stands in.
 - `Destination.App` carries the repository id, so switching gives a new `ViewModelStore`.
