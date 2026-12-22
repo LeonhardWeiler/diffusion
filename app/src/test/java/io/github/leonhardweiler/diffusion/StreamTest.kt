@@ -1,0 +1,100 @@
+package io.github.leonhardweiler.diffusion
+
+import io.github.leonhardweiler.diffusion.data.index.Entry
+import io.github.leonhardweiler.diffusion.data.index.Written
+import io.github.leonhardweiler.diffusion.data.index.entryOf
+import io.github.leonhardweiler.diffusion.data.index.messageName
+import io.github.leonhardweiler.diffusion.data.index.streamOf
+import io.github.leonhardweiler.diffusion.data.index.writtenIn
+import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
+import kotlinx.coroutines.test.runTest
+import java.time.LocalDateTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class StreamTest {
+    private val noon = LocalDateTime.of(2026, 12, 22, 12, 0)
+
+    private fun header(path: String, changed: Long = 0) = NoteHeader(
+        relativePath = path,
+        lastModifiedTimeMillis = changed,
+        id = 0,
+        fileName = path.substringAfterLast("/"),
+    )
+
+    @Test
+    fun the_name_of_a_file_says_when_it_was_written() {
+        val day = LocalDateTime.of(2026, 12, 22, 0, 0)
+
+        mapOf(
+            "2026-12-22 18.05.12.md" to Written(day.withHour(18).withMinute(5).withSecond(12), exact = true),
+            "2026-12-22 18.05.12 2.md" to Written(day.withHour(18).withMinute(5).withSecond(12), exact = true),
+            "2026-12-22.md" to Written(day, exact = false),
+            "2026-12-22" to Written(day, exact = false),
+            "2026-12-22 flying.md" to Written(day, exact = false),
+            "2026-02-30.md" to null,
+            "2026-12-22 25.00.00.md" to null,
+            "todos.md" to null,
+        ).forEach { (name, written) -> assertEquals(written, writtenIn(name), name) }
+    }
+
+    @Test
+    fun a_second_message_in_the_same_second_gets_a_name_of_its_own() {
+        val taken = mutableSetOf<String>()
+
+        val names = List(3) { messageName(noon, taken::contains).also(taken::add) }
+
+        assertEquals(
+            listOf("2026-12-22 12.00.00.md", "2026-12-22 12.00.00 2.md", "2026-12-22 12.00.00 3.md"),
+            names,
+        )
+        assertEquals(setOf(Written(noon, exact = true)), names.map(::writtenIn).toSet())
+    }
+
+    @Test
+    fun an_entry_has_a_title_only_if_somebody_gave_it_one() {
+        fun shown(path: String, head: String?) =
+            entryOf(header(path), Written(noon, true), head).let { it.title to it.text }
+
+        assertEquals(null to "milk", shown("2026-12-22 12.00.00.md", "milk\n"))
+        assertEquals(null to "milk", shown("2026-12-22 12.00.00 2.md", "milk"))
+        assertEquals(null to "a day", shown("journal/2026-12-22.md", "a day"))
+        assertEquals("flying" to "high", shown("dreams/2026-12-22 flying.md", "high"))
+        assertEquals("todos" to "- one", shown("todos.md", "- one"))
+        assertEquals("Room" to "Desk", shown("2026-12-22 12.00.00.md", "# Room\n\nDesk"))
+        assertEquals("todos" to "", shown("todos.md", ""))
+        assertEquals("cat.png" to "", shown("cat.png", null))
+    }
+
+    @Test
+    fun the_stream_shows_the_newest_first_and_never_loses_what_it_showed() = runTest {
+        val dated = (0L until 100).map { header("n$it.md") to Written(noon.plusMinutes(it), true) }
+        val shown = mutableListOf<List<Entry>>()
+        val known = mutableMapOf<String, Pair<Long, Entry>>()
+
+        suspend fun show(dated: List<Pair<NoteHeader, Written>>, text: String) = streamOf(
+            dated = dated,
+            known = known.toMap(),
+            read = { chunk ->
+                chunk.associate { (header, written) ->
+                    header.relativePath to (header.lastModifiedTimeMillis to entryOf(header, written, text))
+                }.also(known::putAll)
+            },
+            emit = shown::add,
+        )
+
+        show(dated, "one")
+        assertEquals(listOf(64, 100), shown.map { it.size })
+        assertEquals("n99.md", shown.first().first().relativePath)
+
+        shown.clear()
+        show(dated.map { (header, at) -> header.copy(lastModifiedTimeMillis = 1) to at }, "two")
+        assertEquals(listOf(100, 100), shown.map { it.size })
+        assertEquals(setOf("two"), shown.last().map { it.text }.toSet())
+        assertEquals("n99.md", shown.last().first().relativePath)
+
+        shown.clear()
+        show(dated.drop(1).map { (header, at) -> header.copy(lastModifiedTimeMillis = 1) to at }, "three")
+        assertEquals(listOf(99), shown.map { it.size })
+    }
+}

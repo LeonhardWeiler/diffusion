@@ -3,6 +3,7 @@ package io.github.leonhardweiler.diffusion
 import io.github.leonhardweiler.diffusion.manager.git.applyCommitTimestamps
 import io.github.leonhardweiler.diffusion.manager.git.cloneRepository
 import io.github.leonhardweiler.diffusion.manager.git.commitAll
+import io.github.leonhardweiler.diffusion.manager.git.firstCommitTimes
 import io.github.leonhardweiler.diffusion.manager.git.isChange
 import io.github.leonhardweiler.diffusion.manager.git.lastCommit
 import io.github.leonhardweiler.diffusion.manager.git.openRepository
@@ -17,6 +18,17 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GitHistoryTest : GitFixture() {
+    @Test
+    fun aFileIsAsOldAsItsFirstCommitAlsoAfterAnEditAndAMove() {
+        val first = commitAt("note.md", "one", secondsAgo = 60 * 60 * 24 * 30)
+        commitAt("note.md", "two", secondsAgo = 60 * 60 * 24 * 20)
+        git.file("note.md").delete()
+        commitAt("ideas/note.md", "two", secondsAgo = 60 * 60 * 24 * 10)
+        commitAt("other.md", "other", secondsAgo = 60)
+
+        assertEquals(mapOf("note.md" to first * 1000), firstCommitTimes(git, setOf("note.md", "new.md")))
+    }
+
     @Test
     fun aNoteIsDatedByTheCommitThatWroteIt() {
         val written = commitAt("note.md", "one", secondsAgo = 60 * 60 * 24 * 30)

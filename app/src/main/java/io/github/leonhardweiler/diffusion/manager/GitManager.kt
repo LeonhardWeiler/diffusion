@@ -11,6 +11,7 @@ import io.github.leonhardweiler.diffusion.manager.git.applyCommitTimestamps
 import io.github.leonhardweiler.diffusion.manager.git.cloneRepository
 import io.github.leonhardweiler.diffusion.manager.git.commitAll
 import io.github.leonhardweiler.diffusion.manager.git.fetch
+import io.github.leonhardweiler.diffusion.manager.git.firstCommitTimes
 import io.github.leonhardweiler.diffusion.manager.git.isChange
 import io.github.leonhardweiler.diffusion.manager.git.isUnmerged
 import io.github.leonhardweiler.diffusion.manager.git.isUnpushed
@@ -229,6 +230,10 @@ class GitManager(private val context: Context, private val uiHelper: UiHelper) {
             Log.w(TAG, "applyCommitTimestamps: ${detail(e)}")
         }
     }
+
+    suspend fun firstCommitTimes(fileNames: Set<String>): Map<String, Long> = safelyAccessGit {
+        firstCommitTimes(requireGit(), fileNames)
+    }.getOrDefault(emptyMap())
 
     suspend fun closeRepo() = networkLocker.withLock {
         safelyAccessGit {
