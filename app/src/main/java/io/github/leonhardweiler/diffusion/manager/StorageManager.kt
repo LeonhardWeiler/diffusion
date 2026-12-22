@@ -2,7 +2,6 @@ package io.github.leonhardweiler.diffusion.manager
 
 import android.util.Log
 import androidx.annotation.StringRes
-import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.data.index.Note
@@ -28,8 +27,8 @@ private const val GIT_KEEP = ".gitkeep"
  * a repository nobody is looking at still commits, pulls and pushes, and does
  * that to its own files with its own credentials.
  */
-class StorageManager(private val repo: RepoSession) {
-    private val uiHelper = MyApp.appModule.uiHelper
+class StorageManager(private val repo: RepoSession, private val env: RepoEnvironment) {
+    private val uiHelper = env.uiHelper
 
     private val index: NoteIndex get() = repo.noteIndex
 
@@ -37,12 +36,11 @@ class StorageManager(private val repo: RepoSession) {
 
     private val repoPath: String get() = repo.path
 
-    private val appScope = MyApp.appModule.appScope
-
     private val locker = Mutex()
 
     private val sync = RepoSync(
         repo = repo,
+        env = env,
         refreshLocalChanges = ::refreshLocalChanges,
         rebuildIndex = { rebuildIndexWithoutLocker() },
     )
@@ -59,7 +57,7 @@ class StorageManager(private val repo: RepoSession) {
     val hasLocalChanges: StateFlow<Boolean> = _hasLocalChanges
 
     private suspend fun refreshLocalChanges() {
-        _hasLocalChanges.value = gitManager.isChange().getOrDefault(false)
+        _hasLocalChanges.value = gitManager.hasLocalChanges().getOrDefault(false)
     }
 
     /**
@@ -93,7 +91,7 @@ class StorageManager(private val repo: RepoSession) {
 
     /** Every note write goes through here, for the join above. */
     fun startWrite(f: suspend () -> Unit): Job =
-        appScope.launch { f() }.also { lastWrite = it }
+        env.appScope.launch { f() }.also { lastWrite = it }
 
     @Volatile
     private var lastWrite: Job? = null

@@ -102,6 +102,16 @@ internal fun signature(repo: Repository): Pair<String, String>? {
 
 internal fun isChange(git: Git): Boolean = !git.status().call().isClean
 
+internal fun isUnpushed(git: Git): Boolean {
+    val repo = git.repository
+    if (remoteUrl(repo).isNullOrEmpty()) return false
+
+    val head = repo.resolve(Constants.HEAD) ?: return false
+    val pushed = repo.resolve("${Constants.R_REMOTES}$REMOTE/${currentBranch(repo)}") ?: return true
+
+    return RevWalk(repo).use { !it.isMergedInto(it.parseCommit(head), it.parseCommit(pushed)) }
+}
+
 internal fun commitAll(git: Git, author: GitAuthor, fallbackMessage: String) {
     val repo = git.repository
 

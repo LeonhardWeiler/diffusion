@@ -80,7 +80,7 @@ internal fun SyncButton(
             PlainTooltip {
                 Text(
                     if (hasLocalChanges) {
-                        stringResource(R.string.sync_not_committed, state.message())
+                        stringResource(R.string.sync_not_synced, state.message())
                     } else {
                         state.message()
                     }
@@ -108,7 +108,7 @@ internal fun SyncButton(
                     painter = icon,
                     contentDescription = if (hasLocalChanges) {
                         stringResource(
-                            R.string.sync_not_committed,
+                            R.string.sync_not_synced,
                             stringResource(R.string.sync_with_remote)
                         )
                     } else {

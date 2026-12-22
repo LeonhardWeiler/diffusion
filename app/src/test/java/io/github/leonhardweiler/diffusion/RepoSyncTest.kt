@@ -1,0 +1,211 @@
+package io.github.leonhardweiler.diffusion
+
+import android.content.Context
+import android.content.ContextWrapper
+import io.github.leonhardweiler.diffusion.data.index.Note
+import io.github.leonhardweiler.diffusion.data.repo.RepoStore
+import io.github.leonhardweiler.diffusion.data.repo.SshKeyStore
+import io.github.leonhardweiler.diffusion.helper.UiHelper
+import io.github.leonhardweiler.diffusion.manager.RepoEnvironment
+import io.github.leonhardweiler.diffusion.manager.RepoSession
+import io.github.leonhardweiler.diffusion.manager.SyncState
+import io.github.leonhardweiler.diffusion.manager.git.commitAll
+import io.github.leonhardweiler.diffusion.manager.git.pull
+import io.github.leonhardweiler.diffusion.manager.git.push
+import io.github.leonhardweiler.diffusion.manager.git.setRemoteUrl
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.eclipse.jgit.errors.TransportException
+import org.eclipse.jgit.lib.Repository
+import org.eclipse.jgit.transport.Transport
+import org.eclipse.jgit.transport.TransportProtocol
+import org.eclipse.jgit.transport.URIish
+import java.io.File
+import java.net.UnknownHostException
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RepoSyncTest : GitFixture() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val network = FlakyNetwork()
+    private var online = true
+
+    private lateinit var repo: RepoSession
+    private val storage get() = repo.storageManager
+
+    @BeforeTest
+    fun plugIn() = Transport.register(network)
+
+    @AfterTest
+    fun unplug() {
+        Transport.unregister(network)
+        scope.cancel()
+    }
+
+    private fun syncTest(body: suspend TestScope.() -> Unit) = runTest {
+        val context = object : ContextWrapper(null) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir() = File(root, "files")
+        }
+        val environment = RepoEnvironment(
+            context = context,
+            store = RepoStore(context),
+            keyStore = SshKeyStore(context),
+            uiHelper = SilentUi(context),
+            appScope = scope,
+            awaitOnline = { online },
+        )
+        val url = "flaky://${remote.repository.directory.absolutePath}"
+        setRemoteUrl(git, url)
+
+        repo = RepoSession("id", git.repository.workTree.path, environment)
+        repo.prefs.remoteUrl.update(url)
+        assertTrue(repo.open())
+        repo.startShowingItsNotes()
+
+        body()
+
+        repo.close()
+    }
+
+    private fun note(path: String, text: String) = Note.new(relativePath = path, content = text)
+
+    private fun fromTheOtherSide(path: String, text: String) {
+        val other = workingRepo("there")
+        other.write(path, text)
+        commitAll(other, author, "fallback")
+        push(other, null)
+        other.close()
+    }
+
+    private fun readOnTheOtherSide(path: String): String {
+        val other = workingRepo("reader")
+        pull(other, null, author)
+        return other.read(path).also { other.close() }
+    }
+
+    @Test
+    fun aSyncWaitsForTheWriteThatStartedBeforeIt() = syncTest {
+        val typing = CompletableDeferred<Unit>()
+        storage.startWrite {
+            typing.await()
+            storage.createNote(note("note.md", "last word"))
+        }
+
+        val sync = async { storage.syncWithRemote() }
+        runCurrent()
+        typing.complete(Unit)
+
+        assertTrue(sync.await().isSuccess)
+        assertIs<SyncState.Ok>(storage.syncState.value)
+        assertFalse(storage.hasLocalChanges.value)
+        assertEquals("last word", readOnTheOtherSide("note.md"))
+    }
+
+    @Test
+    fun whatWasPulledIsInTheList() = syncTest {
+        fromTheOtherSide("folder/new.md", "news")
+
+        storage.syncWithRemote()
+
+        assertTrue(repo.noteIndex.hasNote("folder/new.md"))
+    }
+
+    @Test
+    fun aPullWithoutNetworkIsTriedOnceMore() = syncTest {
+        fromTheOtherSide("new.md", "news")
+        network.failures = 1
+
+        storage.syncWithRemote(announceErrors = false)
+
+        assertIs<SyncState.Ok>(storage.syncState.value)
+        assertEquals("news", git.read("new.md"))
+    }
+
+    @Test
+    fun aNetworkThatStaysAwayIsAnErrorOnlyWhenAskedFor() = syncTest {
+        storage.createNote(note("note.md", "text"))
+        network.failures = Int.MAX_VALUE
+
+        storage.syncWithRemote(announceErrors = false)
+
+        assertEquals(2, network.attempts)
+        assertIs<SyncState.Idle>(storage.syncState.value)
+        assertTrue(storage.hasLocalChanges.value)
+
+        storage.syncWithRemote(announceErrors = true)
+
+        assertIs<SyncState.Error>(storage.syncState.value)
+    }
+
+    @Test
+    fun offlineTheNotesAreCommittedAndNothingIsAskedOfTheRemote() = syncTest {
+        online = false
+        storage.createNote(note("note.md", "text"))
+
+        storage.syncWithRemote(announceErrors = false)
+
+        assertEquals(0, network.attempts)
+        assertTrue(git.status().call().isClean)
+        assertTrue(storage.hasLocalChanges.value)
+
+        online = true
+        storage.syncWithRemote(announceErrors = false)
+
+        assertEquals("text", readOnTheOtherSide("note.md"))
+    }
+
+    @Test
+    fun aConflictKeepsBothTextsAndIsNotPushed() = syncTest {
+        storage.createNote(note("note.md", "mine"))
+        fromTheOtherSide("note.md", "theirs")
+
+        storage.syncWithRemote()
+
+        assertIs<SyncState.Error>(storage.syncState.value)
+        assertContains(git.read("note.md"), "mine")
+        assertContains(git.read("note.md"), "theirs")
+        assertEquals("theirs", readOnTheOtherSide("note.md"))
+        assertTrue(storage.hasLocalChanges.value)
+    }
+}
+
+private class SilentUi(context: Context) : UiHelper(context) {
+    override fun makeToast(text: String?, duration: Int) = Unit
+    override fun getString(resId: Int) = "$resId"
+    override fun getString(resId: Int, vararg formatArgs: Any?) = "$resId ${formatArgs.toList()}"
+}
+
+/** `flaky:///path` is the repository at that path behind a network that can be gone. */
+private class FlakyNetwork : TransportProtocol() {
+    var failures = 0
+    var attempts = 0
+
+    override fun getName() = "flaky"
+
+    override fun getSchemes() = setOf("flaky")
+
+    override fun open(uri: URIish, local: Repository, remoteName: String?): Transport {
+        attempts++
+        if (failures > 0) {
+            failures--
+            throw TransportException(uri, "no network", UnknownHostException())
+        }
+        return Transport.open(local, URIish(uri.path))
+    }
+}

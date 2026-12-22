@@ -4,7 +4,6 @@ import android.util.Log
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.data.repo.RepoStore
-import io.github.leonhardweiler.diffusion.data.repo.SshKeyStore
 import io.github.leonhardweiler.diffusion.data.repo.repoNameOf
 import io.github.leonhardweiler.diffusion.ui.model.Cred
 import io.github.leonhardweiler.diffusion.ui.model.GitAuthor
@@ -14,29 +13,27 @@ private const val TAG = "RepoSession"
 class RepoSession(
     val id: String,
     val path: String,
-    private val store: RepoStore,
-    private val keyStore: SshKeyStore,
+    private val env: RepoEnvironment,
 ) {
     companion object {
         /**
          * Stands in while there is no repository, so the note list, the editor
          * and the sync button keep working on a session rather than on a null.
          */
-        fun none(store: RepoStore, keyStore: SshKeyStore) =
-            RepoSession(id = "", path = "", store = store, keyStore = keyStore)
+        fun none(env: RepoEnvironment) = RepoSession(id = "", path = "", env = env)
     }
 
     val exists: Boolean get() = id.isNotEmpty()
 
     val name: String get() = repoNameOf(path)
 
-    val prefs: RepoStore.RepoPrefs = store.prefsOf(id)
+    val prefs: RepoStore.RepoPrefs = env.store.prefsOf(id)
 
     val noteIndex: NoteIndex = NoteIndex()
 
-    val gitManager: GitManager = GitManager()
+    val gitManager: GitManager = GitManager(env.context, env.uiHelper)
 
-    val storageManager: StorageManager by lazy { StorageManager(this) }
+    val storageManager: StorageManager by lazy { StorageManager(this, env) }
 
     /**
      * Every repository is opened — refs and config, which is cheap — but only
@@ -55,7 +52,7 @@ class RepoSession(
         email = prefs.authorEmail.get(),
     )
 
-    suspend fun cred(): Cred? = keyStore.get(prefs.sshKeyId.get())?.cred()
+    suspend fun cred(): Cred? = env.keyStore.get(prefs.sshKeyId.get())?.cred()
 
     suspend fun open(): Boolean {
         if (!exists) return false

@@ -3,8 +3,6 @@ package io.github.leonhardweiler.diffusion.manager
 import android.util.Log
 import io.github.leonhardweiler.diffusion.data.AppPreferences
 import io.github.leonhardweiler.diffusion.data.repo.RepoConfig
-import io.github.leonhardweiler.diffusion.data.repo.RepoStore
-import io.github.leonhardweiler.diffusion.data.repo.SshKeyStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,10 +13,13 @@ import java.util.UUID
 private const val TAG = "RepoManager"
 
 class RepoManager(
-    private val store: RepoStore,
-    private val keyStore: SshKeyStore,
+    private val env: RepoEnvironment,
     private val appPreferences: AppPreferences,
 ) {
+    private val store = env.store
+
+    private val keyStore = env.keyStore
+
     private val locker = Mutex()
 
     private val sessions = mutableMapOf<String, RepoSession>()
@@ -28,7 +29,7 @@ class RepoManager(
     val repos: StateFlow<List<RepoSession>> = _repos.asStateFlow()
 
     private val _active: MutableStateFlow<RepoSession> =
-        MutableStateFlow(RepoSession.none(store, keyStore))
+        MutableStateFlow(RepoSession.none(env))
 
     val active: StateFlow<RepoSession> = _active.asStateFlow()
 
@@ -56,7 +57,7 @@ class RepoManager(
     }
 
     private fun sessionFor(config: RepoConfig): RepoSession = sessions.getOrPut(config.id) {
-        RepoSession(id = config.id, path = config.path, store = store, keyStore = keyStore)
+        RepoSession(id = config.id, path = config.path, env = env)
     }
 
     suspend fun openActive(): Boolean {
@@ -95,7 +96,7 @@ class RepoManager(
      * the list.
      */
     fun draft(path: String): RepoSession =
-        RepoSession(id = UUID.randomUUID().toString(), path = path, store = store, keyStore = keyStore)
+        RepoSession(id = UUID.randomUUID().toString(), path = path, env = env)
 
     suspend fun adopt(session: RepoSession, config: RepoConfig): RepoSession = locker.withLock {
         store.add(config.copy(id = session.id, path = session.path))
@@ -126,7 +127,7 @@ class RepoManager(
         }
 
         if (_active.value.id == id) {
-            _active.value = _repos.value.firstOrNull() ?: RepoSession.none(store, keyStore)
+            _active.value = _repos.value.firstOrNull() ?: RepoSession.none(env)
         }
 
         _active.value.takeIf { it.exists }
