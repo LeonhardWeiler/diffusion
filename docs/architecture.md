@@ -95,8 +95,9 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 
 ## Editor
 
-- No save button: `TextVM.scheduleSave()` debounces, `saveNow()` on leave, `ON_STOP` and `onCleared`.
-- Markdown editing is in `ui/viewmodel/edit/`; `MarkdownEditingTest` pins it. Change the test first.
+- No save button: `TextVM` saves after a pause in typing, on leave, `ON_STOP` and `onCleared`.
+- The text lives in a `TextFieldState`; list continuation is an `InputTransformation`, so only typing
+  triggers it. `MarkdownEditingTest` pins `markdownSmartEdit`. Change the test first.
 - Reading mode keeps `rememberMarkdownState` outside the read-only branch. A ticked checkbox
   must not reach the parser.
 - The column scrolls, not the field. `Modifier.caretIntoView` swallows all `bringIntoView`

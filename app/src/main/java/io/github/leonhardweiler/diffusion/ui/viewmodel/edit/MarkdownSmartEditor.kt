@@ -1,54 +1,40 @@
 package io.github.leonhardweiler.diffusion.ui.viewmodel.edit
 
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
+data class TextEdit(val start: Int, val end: Int, val text: String)
 
-fun markdownSmartEditor(prev: TextFieldValue, v: TextFieldValue): TextFieldValue {
-    if (!v.selection.collapsed) return v
+/** What to change after typing turned [before] into [after]. The caret goes behind the new text. */
+fun markdownSmartEdit(before: CharSequence, after: CharSequence, caret: Int): TextEdit? {
+    if (caret !in 1..after.length) return null
 
-    val caret = v.selection.start
-    if (caret <= 0 || caret > v.text.length) return v
-
-    return if (v.text[caret - 1] == '\n') continueList(prev, v, caret)
-    else unindentBlankLine(prev, v, caret)
+    return if (after[caret - 1] == '\n') continueList(before, after, caret)
+    else unindentBlankLine(before, after, caret)
 }
 
-private fun continueList(prev: TextFieldValue, v: TextFieldValue, caret: Int): TextFieldValue {
-    if (prev.text.length >= v.text.length) return v
+private fun continueList(before: CharSequence, after: CharSequence, caret: Int): TextEdit? {
+    if (before.length >= after.length) return null
 
-    val lineBefore = v.text.substring(v.text.lineStartAt(caret - 2), caret - 1)
-    val restOfLine = v.text.substring(caret, v.text.lineEndAt(caret))
+    val lineStart = after.lineStartAt(caret - 2)
+    val lineBefore = after.substring(lineStart, caret - 1)
+    val restOfLine = after.substring(caret, after.lineEndAt(caret))
 
     val item = ListItemInfo.parseSafely(lineBefore)
 
-    if (restOfLine.isBlank() && item?.shouldRemove() == true) {
-        val lineStart = caret - (lineBefore.length + 1)
-        return v.copy(
-            text = v.text.removeRange(lineStart, caret),
-            selection = TextRange(lineStart)
-        )
-    }
+    if (restOfLine.isBlank() && item?.shouldRemove() == true) return TextEdit(lineStart, caret, "")
 
     val continuation = when {
         item != null -> item.padding + item.prefix(numberOp = { it + 1 })
-        else -> getPadding(lineBefore) ?: return v
+        else -> getPadding(lineBefore) ?: return null
     }
 
-    return v.copy(
-        text = v.text.replaceRange(caret, caret, continuation),
-        selection = TextRange(caret + continuation.length)
-    )
+    return TextEdit(caret, caret, continuation)
 }
 
-private fun unindentBlankLine(prev: TextFieldValue, v: TextFieldValue, caret: Int): TextFieldValue {
-    if (prev.text.length != v.text.length + 1) return v
-    if (prev.text[caret] != ' ' && prev.text[caret] != '\t') return v
+private fun unindentBlankLine(before: CharSequence, after: CharSequence, caret: Int): TextEdit? {
+    if (before.length != after.length + 1) return null
+    if (before[caret] != ' ' && before[caret] != '\t') return null
 
-    val lineStart = v.text.lineStartAt(caret - 1)
-    if (v.text.substring(lineStart, caret).isNotBlank()) return v
+    val lineStart = after.lineStartAt(caret - 1)
+    if (after.substring(lineStart, caret).isNotBlank()) return null
 
-    return v.copy(
-        text = v.text.removeRange(lineStart, caret),
-        selection = TextRange(lineStart)
-    )
+    return TextEdit(lineStart, caret, "")
 }

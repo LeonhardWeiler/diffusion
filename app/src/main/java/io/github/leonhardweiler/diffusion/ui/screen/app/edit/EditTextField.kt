@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -19,23 +18,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.input.TextFieldValue
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
+import kotlinx.coroutines.flow.filterNotNull
 
 @Composable
 fun GenericTextField(
     vm: TextVM,
-    textFocusRequester: FocusRequester,
-    isReadOnlyModeActive: Boolean = false,
-    textContent: TextFieldValue,
     scrollState: ScrollState,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -51,11 +46,17 @@ fun GenericTextField(
             TextFieldDefaults.contentPaddingWithoutLabel().calculateTopPadding().toPx()
         }
 
-        fun caretRect() = caretRectOf(layout, textContent.selection, textTop)
+        fun caretRect() = caretRectOf(
+            // the text changes one layout pass before its layout does
+            layout?.takeIf { it.layoutInput.text.length == vm.content.text.length },
+            vm.content.selection,
+            textTop,
+        )
 
-        LaunchedEffect(textContent.selection, layout, isFocused) {
-            if (!isFocused) return@LaunchedEffect
-            caretScroller.caretMoved(textContent.selection.start, caretRect() ?: return@LaunchedEffect)
+        LaunchedEffect(caretScroller) {
+            snapshotFlow {
+                caretRect()?.takeIf { isFocused }?.let { vm.content.selection.start to it }
+            }.filterNotNull().collect { (offset, caret) -> caretScroller.caretMoved(offset, caret) }
         }
 
         LaunchedEffect(scrollState.viewportSize) {
@@ -74,25 +75,20 @@ fun GenericTextField(
                     .onFocusChanged { state ->
                         isFocused = state.isFocused
                         if (state.isFocused) {
-                            caretScroller.focusGained(textContent.selection.start)
+                            caretScroller.focusGained(vm.content.selection.start)
                         } else {
                             caretScroller.focusLost()
                         }
                     }
                     .caretIntoView()
-                    .focusRequester(textFocusRequester)
                     .padding(TextFieldDefaults.contentPaddingWithoutLabel()),
-                value = textContent,
-                onValueChange = { vm.onValueChange(it) },
-                onTextLayout = { layout = it },
+                state = vm.content,
+                inputTransformation = vm.inputTransformation,
+                onTextLayout = { getResult -> layout = getResult() },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = MaterialTheme.colorScheme.onBackground
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardActions = KeyboardActions(
-                    onDone = { vm.saveNow() }
-                ),
-                readOnly = isReadOnlyModeActive
             )
         }
     }
