@@ -10,13 +10,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RemoveDone
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,12 +32,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -52,11 +58,13 @@ import io.github.leonhardweiler.diffusion.data.index.Due
 import io.github.leonhardweiler.diffusion.data.index.Filter
 import io.github.leonhardweiler.diffusion.data.index.Kind
 import io.github.leonhardweiler.diffusion.data.index.Overdue
+import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.dueIn
 import io.github.leonhardweiler.diffusion.data.index.overdue
 import io.github.leonhardweiler.diffusion.data.index.placesOf
+import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -65,6 +73,7 @@ import java.time.format.DateTimeFormatter
 private const val MESSAGE_LINES = 8
 private const val TITLED_LINES = 3
 private const val DONE_ALPHA = 0.5f
+private const val GLOW_ALPHA = 0.3f
 
 private val EntryShape = RoundedCornerShape(16.dp)
 
@@ -174,14 +183,20 @@ internal fun DayHeading(day: LocalDate, formats: EntryFormats) {
 
 @Composable
 internal fun EntryRow(
-    entry: Entry,
+    message: StreamRow.Message,
     formats: EntryFormats,
     words: List<String>,
     onClick: () -> Unit,
+    onReply: () -> Unit,
     onTag: () -> Unit,
     onDue: () -> Unit,
     onTask: (Task?) -> Unit,
+    onGoTo: (Entry) -> Unit,
+    onLinked: () -> Unit,
+    glow: () -> Float,
 ) {
+    val entry = message.entry
+    val reply = stringResource(R.string.reply)
     val changeTag = stringResource(R.string.change_tag)
     val changeTask = stringResource(if (entry.task == null) R.string.make_task else R.string.no_longer_a_task)
 
@@ -194,28 +209,33 @@ internal fun EntryRow(
     )
 
     Swipeable(
-        startIcon = Icons.Rounded.Tag,
-        onSwipedToStart = onTag,
-        endIcon = when {
-            !entry.isNote -> null
-            entry.task == null -> Icons.Rounded.TaskAlt
-            else -> Icons.Rounded.RemoveDone
-        },
-        onSwipedToEnd = ::toggleTask,
+        toStart = listOf(Swipe(Icons.Rounded.Tag, onTag)),
+        toEnd = listOfNotNull(
+            Swipe(Icons.AutoMirrored.Rounded.Reply, onReply),
+            Swipe(if (entry.task == null) Icons.Rounded.TaskAlt else Icons.Rounded.RemoveDone, ::toggleTask)
+                .takeIf { entry.isNote },
+        ),
         modifier = Modifier
             .padding(bottom = 8.dp)
             .semantics {
                 customActions = listOfNotNull(
+                    CustomAccessibilityAction(reply) { onReply(); true },
                     CustomAccessibilityAction(changeTag) { onTag(); true },
                     if (entry.isNote) CustomAccessibilityAction(changeTask) { toggleTask(); true } else null,
                 )
             },
     ) { swiped ->
+        val glowColor = MaterialTheme.colorScheme.primary
+
         Row(
             modifier = swiped
                 .fillMaxWidth()
                 .clip(EntryShape)
                 .background(entryColor(entry.tag))
+                .drawWithContent {
+                    drawContent()
+                    glow().let { if (it > 0f) drawRect(glowColor, alpha = it * GLOW_ALPHA) }
+                }
                 .clickable(onClick = onClick),
         ) {
             entry.task?.let { DoneBox(it, onTask) }
@@ -227,6 +247,8 @@ internal fun EntryRow(
                     .padding(start = if (entry.task == null) 14.dp else 0.dp, top = 10.dp, end = 14.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                message.repliesTo?.let { Quote(it) { onGoTo(it) } }
+
                 entry.title?.let { title ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -254,7 +276,7 @@ internal fun EntryRow(
                     )
                 }
 
-                EntryMeta(formats.time(entry.written), entry.task, entry.tag, formats, onDue)
+                EntryMeta(message, formats.time(entry.written), entry.task, entry.tag, formats, onDue, onLinked)
             }
         }
     }
@@ -272,18 +294,56 @@ private fun marked(text: String, words: List<String>): AnnotatedString {
     }
 }
 
+@Composable
+internal fun Quote(of: Entry, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            .clickable(onClickLabel = stringResource(R.string.go_to_entry), onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.Reply, contentDescription = null, modifier = Modifier.size(16.dp))
+        Text(
+            text = of.firstLine,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+internal fun QuoteBar(of: Entry, onClick: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Quote(of, Modifier.weight(1f), onClick)
+        IconButton(onClick = onRemove) {
+            SimpleIcon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.remove),
+            )
+        }
+    }
+}
+
 /** Without [onTagClick] the tag is only shown if there is one. */
 @Composable
 internal fun EntryMeta(
+    message: StreamRow.Message?,
     written: String?,
     task: Task?,
     tag: String?,
     formats: EntryFormats,
     onDueClick: () -> Unit,
+    onLinkedClick: () -> Unit,
     onTagClick: (() -> Unit)? = null,
 ) {
     val hasDue = task != null && (task.due != null || !task.isDone)
-    if (written == null && !hasDue && tag == null && onTagClick == null) return
+    // the quote already shows the first one
+    val linked = message?.linked?.size?.takeIf { it > if (message.repliesTo == null) 0 else 1 }
+    if (written == null && !hasDue && tag == null && onTagClick == null && linked == null) return
 
     FlowRow(
         itemVerticalAlignment = Alignment.CenterVertically,
@@ -300,6 +360,15 @@ internal fun EntryMeta(
 
         if (hasDue) DueChip(task, formats, onDueClick)
         if (tag != null || onTagClick != null) TagChip(tag, onTagClick)
+        linked?.let {
+            Chip(
+                text = pluralStringResource(R.plurals.linked_count, it, it),
+                background = MaterialTheme.colorScheme.surfaceContainerHighest,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                clickLabel = stringResource(R.string.show_linked),
+                onClick = onLinkedClick,
+            )
+        }
     }
 }
 
