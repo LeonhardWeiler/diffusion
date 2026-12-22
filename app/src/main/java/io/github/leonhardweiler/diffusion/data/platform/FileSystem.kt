@@ -47,29 +47,24 @@ sealed class NodeFs(
     open val fullName: String,
     protected val pathFs: Path = Paths.get(path)
 ) {
-    fun fileSize(): Long {
-        return pathFs.fileSize()
-    }
+    fun fileSize(): Long = pathFs.fileSize()
 
-    fun lastModifiedTime(): FileTime {
-        return pathFs.getLastModifiedTime()
-    }
+    fun lastModifiedTime(): FileTime = pathFs.getLastModifiedTime()
 
-    fun isHidden(): Boolean {
-        return pathFs.isHidden()
-    }
+    fun isHidden(): Boolean = pathFs.isHidden()
 
-    fun isSym(): Boolean {
-        return pathFs.isSymbolicLink()
-    }
+    fun isSym(): Boolean = pathFs.isSymbolicLink()
 
-    fun exist(): Boolean {
-        return pathFs.exists()
-    }
+    fun exist(): Boolean = pathFs.exists()
 
     abstract fun delete(): Result<Unit>
 
     abstract fun create(): Result<Unit>
+
+    fun moveTo(target: String): Result<Unit> = toResult {
+        Paths.get(target).createParentDirectories()
+        Files.move(pathFs, Paths.get(target))
+    }
 
     class File(
         override val path: String,
@@ -78,20 +73,15 @@ sealed class NodeFs(
     ) : NodeFs(path, fullName) {
         companion object {
             fun fromPath(path: String): File = Paths.get(path).toFileFs()
-            fun fromPath(prefix: String, suffix: String): File {
-                return Paths.get(prefix).resolve(removeFirstAndLastSlash(suffix)).toFileFs()
-            }
+            fun fromPath(prefix: String, suffix: String): File =
+                Paths.get(prefix).resolve(removeFirstAndLastSlash(suffix)).toFileFs()
         }
 
-        override fun delete(): Result<Unit> {
-            return toResult { pathFs.deleteIfExists() }
-        }
+        override fun delete(): Result<Unit> = toResult { pathFs.deleteIfExists() }
 
-        override fun create(): Result<Unit> {
-            return toResult {
-                pathFs.createParentDirectories()
-                pathFs.createFile()
-            }
+        override fun create(): Result<Unit> = toResult {
+            pathFs.createParentDirectories()
+            pathFs.createFile()
         }
 
         /** Through [temp], which has to be on the same file system: a reader sees the old text or the new one. */
@@ -105,20 +95,10 @@ sealed class NodeFs(
             Files.move(temp.pathFs, pathFs, ATOMIC_MOVE, REPLACE_EXISTING)
         }
 
-        fun setLastModifiedTime(timeMillis: Long): Result<Unit> {
-            return toResult { pathFs.setLastModifiedTime(FileTime.fromMillis(timeMillis)) }
-        }
+        fun setLastModifiedTime(timeMillis: Long): Result<Unit> =
+            toResult { pathFs.setLastModifiedTime(FileTime.fromMillis(timeMillis)) }
 
-        fun readText(): String {
-            return pathFs.readText()
-        }
-
-        fun moveTo(target: String): Result<Unit> {
-            return toResult {
-                Paths.get(target).createParentDirectories()
-                Files.move(pathFs, Paths.get(target))
-            }
-        }
+        fun readText(): String = pathFs.readText()
     }
 
     class Folder(
@@ -129,9 +109,8 @@ sealed class NodeFs(
             private const val TAG = "FolderFs"
 
             fun fromPath(path: String): Folder = Paths.get(path).toFolderFs()
-            fun fromPath(prefix: String, suffix: String): Folder {
-                return Paths.get(prefix).resolve(removeFirstAndLastSlash(suffix)).toFolderFs()
-            }
+            fun fromPath(prefix: String, suffix: String): Folder =
+                Paths.get(prefix).resolve(removeFirstAndLastSlash(suffix)).toFolderFs()
         }
 
         fun isEmptyDirectory(): Result<Unit> {
@@ -159,57 +138,27 @@ sealed class NodeFs(
             }
         }
 
-        fun createFile(name: String): Result<Unit> {
-            return toResult {
-                pathFs.resolve(name).createFile()
-            }
-        }
-
-        fun moveTo(target: String): Result<Unit> {
-            return toResult {
-                Paths.get(target).createParentDirectories()
-                Files.move(pathFs, Paths.get(target))
-            }
+        fun createFile(name: String): Result<Unit> = toResult {
+            pathFs.resolve(name).createFile()
         }
 
         @OptIn(ExperimentalPathApi::class)
-        override fun delete(): Result<Unit> {
-            return toResult {
-                pathFs.deleteRecursively()
-            }
+        override fun delete(): Result<Unit> = toResult {
+            pathFs.deleteRecursively()
         }
 
-        override fun create(): Result<Unit> {
-            return toResult {
-                pathFs.createDirectories()
-            }
+        override fun create(): Result<Unit> = toResult {
+            pathFs.createDirectories()
         }
     }
 }
 
-private fun Path.toFolderFs(): NodeFs.Folder {
-    return NodeFs.Folder(
-        fullName = this.name,
-        path = this.pathString
-    )
-}
+private fun Path.toFolderFs() = NodeFs.Folder(path = pathString, fullName = name)
 
-private fun Path.toFileFs(): NodeFs.File {
-    val extension = this.extension.run {
-        FileExtension.match(this)
-    }
+private fun Path.toFileFs() = NodeFs.File(
+    path = pathString,
+    fullName = name,
+    extension = FileExtension.match(extension),
+)
 
-    return NodeFs.File(
-        fullName = this.name,
-        path = this.pathString,
-        extension = extension
-    )
-}
-
-private fun Path.toNodeFs(): NodeFs {
-    return if (this.isDirectory()) {
-        this.toFolderFs()
-    } else {
-        this.toFileFs()
-    }
-}
+private fun Path.toNodeFs(): NodeFs = if (isDirectory()) toFolderFs() else toFileFs()

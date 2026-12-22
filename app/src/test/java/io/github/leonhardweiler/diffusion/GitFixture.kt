@@ -14,11 +14,6 @@ import java.time.ZoneId
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 
-/**
- * A bare repository standing in for the remote and a working one beside it, in
- * a temp directory. Every function in manager/git takes the Git it works on, so
- * the whole layer can be run against real repositories.
- */
 abstract class GitFixture {
     protected val author = GitAuthor(name = "Tester", email = "tester@example.com")
     protected val zone: ZoneId = ZoneId.systemDefault()

@@ -5,7 +5,6 @@ import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
 import io.github.leonhardweiler.diffusion.data.index.notesIn
 
-/** An index built by hand: the paths, their folders, and a date each. */
 abstract class IndexFixture {
     protected val sameDate = 1_000_000L
 

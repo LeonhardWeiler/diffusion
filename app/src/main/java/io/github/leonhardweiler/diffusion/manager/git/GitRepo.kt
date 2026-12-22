@@ -135,7 +135,7 @@ internal fun commitAll(git: Git, author: GitAuthor, fallbackMessage: String) {
         throw UnresolvedConflictException(unresolved)
     }
 
-    // the first add records what is there, the second what is gone
+    // the second add records what is gone
     git.add().addFilepattern(".").call()
     git.add().addFilepattern(".").setUpdate(true).call()
 
@@ -166,7 +166,6 @@ internal fun push(git: Git, cred: Cred?) {
         .setTimeout(NETWORK_TIMEOUT_SECONDS)
         .call()
 
-    // a remote saying no comes back as a result rather than as a throw
     val refused = results
         .flatMap { it.remoteUpdates }
         .filter { it.status != RemoteRefUpdate.Status.OK && it.status != RemoteRefUpdate.Status.UP_TO_DATE }
@@ -209,8 +208,7 @@ private fun merge(git: Git, fetched: ObjectId, author: GitAuthor) {
         return
     }
 
-    // setCommit(false) leaves MERGE_HEAD behind, which is what lets the commit
-    // below carry this app's author and still name both parents
+    // leaves MERGE_HEAD, so commitMerge can set the author
     val result = git.merge()
         .include(fetched)
         .setCommit(false)

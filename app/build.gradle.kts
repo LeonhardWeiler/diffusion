@@ -3,29 +3,22 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
-    // @Parcelize on the navigation destinations, which is what lets the
-    // backstack survive the process being killed
     id("kotlin-parcelize")
-    // consumes what :baselineprofile records
     alias(libs.plugins.baselineprofile)
 }
 
 android {
     namespace = "io.github.leonhardweiler.diffusion"
 
-    // https://developer.android.com/about/versions
     compileSdk = 37
     buildToolsVersion = "37.0.0"
 
     dependenciesInfo {
-        // Disables dependency metadata when building APKs (for IzzyOnDroid/F-Droid)
         includeInApk = false
-        // Disables dependency metadata when building Android App Bundles (for Google Play)
         includeInBundle = false
     }
 
     defaultConfig {
-
         applicationId = "io.github.leonhardweiler.diffusion"
         minSdk = 30
 
@@ -38,12 +31,8 @@ android {
             "\"${providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.get().trim()}\""
         )
 
-        vectorDrawables.useSupportLibrary = true
-
         // android.util.Log throws in JVM tests unless its methods return a default
         testOptions.unitTests.isReturnDefaultValues = true
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -65,7 +54,6 @@ android {
             )
         }
 
-
         create("nightly") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("nightly")
@@ -77,8 +65,6 @@ android {
             signingConfig = signingConfigs.getByName("nightly")
         }
     }
-
-
 
     buildFeatures {
         buildConfig = true
@@ -92,39 +78,25 @@ android {
         // new releases of others must not break the build
         disable += listOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
 
-        // JGit and jsch are ordinary jvm libraries, and they reference corners
-        // of the jdk that Android does not have — jsch has a jcraft agent proxy
-        // behind a class check, JGit an api for the system git config it never
-        // reaches here. Lint cannot see that those branches are dead, and this
-        // build fails on a lint error.
+        // JGit and jsch reference parts of the jdk that Android lacks, in branches never reached here
         disable += "InvalidPackage"
     }
 
     packaging {
         resources {
-            // Three jars carry a license and a service index under META-INF,
-            // and packaging refuses to pick between them.
             excludes += setOf(
                 "META-INF/{AL2.0,LGPL2.1,LICENSE*,NOTICE*,DEPENDENCIES}",
                 "META-INF/versions/**",
-                // 1,2 MB of lookup tables for Picnic, a post-quantum signature
-                // scheme. Bouncycastle is here for one ed25519 key generator,
-                // and R8 shrinks classes but not the resources beside them.
+                // 1.2 MB of tables nothing uses; R8 shrinks classes, not resources
                 "org/bouncycastle/pqc/**",
             )
         }
     }
-
 }
 
 androidComponents {
     onVariants { variant ->
-
-        // The variants the baseline profile plugin adds are built from release
-        // and inherit its signing config, whose keystore is not in the
-        // repository — so recording a profile asked for the release key, which
-        // has nothing to do with recording one. They are never published, so
-        // they are signed like the nightly, whose key is committed.
+        // they inherit the release signing, whose key is not in the repository
         if (variant.name.startsWith("nonMinified") || variant.name.startsWith("benchmark")) {
             variant.signingConfig.setConfig(android.signingConfigs.getByName("nightly"))
         }
@@ -132,18 +104,15 @@ androidComponents {
 }
 
 kotlin {
-    // set what version of the jdk will be used to compile the code
     jvmToolchain(21)
 
     compilerOptions {
-        // set the target JVM bytecode
         jvmTarget.set(JvmTarget.JVM_21)
         allWarningsAsErrors = true
     }
 }
 
 dependencies {
-
     // AndroidX Core
     implementation(libs.core.ktx)
     // installs the recorded baseline profile on first run
@@ -159,16 +128,12 @@ dependencies {
 
     // Compose
     implementation(composeBom)
-    // the previews are compiled everywhere, see below
     compileOnly(composeBom)
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.extended)
 
-    // Compose Debug
-    // A preview is written next to the thing it previews, so the annotation has
-    // to be on the compile path of every variant — but only the debug build has
-    // anything to do with it, and the release should not carry it.
+    // every variant compiles the previews, only debug carries them
     compileOnly(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.ui.tooling)
@@ -178,16 +143,13 @@ dependencies {
     implementation(libs.compose.markdown.renderer)
     implementation(libs.compose.markdown.android)
 
-    // Git. JGit brings the repository, the ssh transport is a module of its own
-    // — and the jsch it asks for is the abandoned com.jcraft one, so it is
-    // swapped for the fork that still gets releases and knows ed25519.
+    // Git. com.jcraft:jsch is abandoned; the fork knows ed25519
     implementation(libs.jgit)
     implementation(libs.jgit.ssh.jsch) {
         exclude(group = "com.jcraft", module = "jsch")
     }
     implementation(libs.jsch)
-    // ed25519: neither Android nor jsch bring it, and it is what a key
-    // generated here is made of.
+    // generates the ed25519 keys
     implementation(libs.bouncycastle)
     // JGit logs through slf4j and says so loudly when nothing is bound
     implementation(libs.slf4j.simple)
@@ -199,9 +161,4 @@ dependencies {
 
     // the profile itself, recorded on a device
     baselineProfile(project(":baselineprofile"))
-
-    // integration test
-    androidTestImplementation(libs.test.junit.ktx)
-    androidTestImplementation(libs.kotlinx.coroutines.test)
-    androidTestImplementation(libs.androidx.test.runner)
 }

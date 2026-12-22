@@ -133,8 +133,7 @@ fun RemoteScreen(
         }
     }
 
-    // refuses to abandon a running clone, and sits below the NavHost because of
-    // two back handlers the one composed last wins
+    // below the NavHost: the back handler composed last wins
     BackHandler(enabled = initState.isLoading()) {
     }
 }

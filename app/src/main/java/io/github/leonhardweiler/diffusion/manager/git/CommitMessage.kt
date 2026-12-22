@@ -78,11 +78,7 @@ internal fun subjectGroup(paths: List<String>, verb: String): String? {
     return "[$list] $verb"
 }
 
-/**
- * `[fresh.md] added, [kept.md] changed, [gone.md] deleted` — the first
- * [MAX_NAMES_IN_SUBJECT] of a group in the subject, the rest counted there and
- * listed underneath. [fallback] is only for a commit with nothing to name.
- */
+/** `[fresh.md] added, [kept.md] changed, [gone.md] deleted` */
 internal fun commitMessage(changes: Changes, merging: Boolean, fallback: String): String {
     if (changes.isEmpty()) {
         return if (merging) "Merge" else fallback

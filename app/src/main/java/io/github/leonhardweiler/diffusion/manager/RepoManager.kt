@@ -89,12 +89,7 @@ class RepoManager(
         session
     }
 
-    /**
-     * The setup works on a session of its own, and only a setup that goes
-     * through hands it over ([adopt]): a url can be wrong, a key can be refused
-     * and a clone can be cancelled, and none of those may leave a repository in
-     * the list.
-     */
+    /** Not in the list until [adopt]. */
     fun draft(path: String): RepoSession =
         RepoSession(id = UUID.randomUUID().toString(), path = path, env = env)
 
@@ -136,8 +131,7 @@ class RepoManager(
     private suspend fun pruneKey(keyId: String, kept: List<RepoConfig>) {
         if (keyId.isEmpty()) return
 
-        // a store emptied of its last repository keeps its keys, so setting one
-        // up again does not cost the remote another deploy key
+        // setting a repository up again then needs no new deploy key
         if (kept.isEmpty()) return
 
         if (kept.any { it.sshKeyId == keyId }) return

@@ -23,12 +23,6 @@ private const val GIT_KEEP = ".gitkeep"
 
 private const val WRITE_TEMP = ".git/diffusion-write"
 
-/**
- * The one write path into a repository: its files, its note index and its git
- * repository, in that order and behind one lock. One per [RepoSession], because
- * a repository nobody is looking at still commits, pulls and pushes, and does
- * that to its own files with its own credentials.
- */
 class StorageManager(private val repo: RepoSession, private val env: RepoEnvironment) {
     private val uiHelper = env.uiHelper
 
@@ -47,54 +41,34 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
         env = env,
         files = locker,
         refreshLocalChanges = ::refreshChangeState,
-        rebuildIndex = { rebuildIndexWithoutLocker() },
+        rebuildIndex = { readIndex() },
     )
 
     val syncState: StateFlow<SyncState> = sync.state
 
     private val _hasLocalChanges: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
-    /**
-     * Whether there is anything the remote has not been told about. Writing a
-     * note does not commit it, so this is the only thing that says the notes
-     * here and the notes on the remote have drifted apart.
-     */
     val hasLocalChanges: StateFlow<Boolean> = _hasLocalChanges
 
     private suspend fun refreshLocalChanges() {
         _hasLocalChanges.value = gitManager.hasLocalChanges().getOrDefault(false)
     }
 
-    /**
-     * Asks git rather than assuming, for the one write that can take a change
-     * back: a note undone to what it was leaves a working tree that agrees with
-     * the repository again. Too expensive after every typing pause — it walks
-     * the whole working tree — which is why only that one write asks.
-     */
+    /** Walks the whole working tree, too slow after every typing pause. */
     suspend fun refreshChangeState(): Unit = locker.withLock {
         refreshLocalChanges()
     }
 
-    /** Says a sync is under way, without waiting for anything. */
     fun announceSyncStart() = sync.announceStart()
 
-    /**
-     * Commits everything written since the last sync and exchanges it with the
-     * remote. The only thing here that reaches the network.
-     *
-     * @param announceErrors false for the syncs that run on their own when the
-     * app is opened and closed.
-     */
     suspend fun syncWithRemote(announceErrors: Boolean = true): Result<Unit> = syncing.withLock {
-        // leaving the app writes the open note and syncs in the same scope, and
-        // whichever reached the lock first won: the last thing typed then went
-        // out one sync late
+        // the last thing typed belongs into this sync
         lastWrite?.join()
 
         sync.run(announceErrors)
     }
 
-    /** Every note write goes through here, for the join above. */
+    /** Every note write goes through here, so a sync can wait for it. */
     fun startWrite(f: suspend () -> Unit): Job =
         env.appScope.launch { f() }.also { lastWrite = it }
 
@@ -103,20 +77,13 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
 
     suspend fun rebuildIndex(
         progressCb: ((Progress) -> Unit)? = null
-    ): Result<Unit> = locker.withLock {
+    ): Unit = locker.withLock {
         refreshLocalChanges()
-
-        rebuildIndexWithoutLocker(progressCb)
+        readIndex(progressCb)
     }
 
-    private suspend fun rebuildIndexWithoutLocker(
-        progressCb: ((Progress) -> Unit)? = null
-    ): Result<Unit> {
-        if (!repo.exists) return success(Unit)
-
-        index.rebuild(repoPath, progressCb)
-
-        return success(Unit)
+    private suspend fun readIndex(progressCb: ((Progress) -> Unit)? = null) {
+        if (repo.exists) index.rebuild(repoPath, progressCb)
     }
 
     suspend fun updateNote(note: Note): Result<Unit> = locker.withLock {
@@ -173,11 +140,8 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
             return@withLock complain(R.string.error_file_already_exist, newRelativePath)
         }
 
-        val parentPath = getParentPath(newRelativePath)
-        if (parentPath.isNotEmpty() &&
-            !NodeFs.Folder.fromPath(repoPath, parentPath).exist()
-        ) {
-            return@withLock complain(R.string.error_folder_not_found, parentPath)
+        missingParent(newRelativePath)?.let {
+            return@withLock complain(R.string.error_folder_not_found, it)
         }
 
         update {
@@ -206,8 +170,7 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
             folder.create().orComplain(R.string.error_create_folder)
                 .onFailure { return@update failure(it) }
 
-            // git has no empty directory, so without a file in it the folder
-            // would never reach another device
+            // git has no empty folders
             folder.createFile(GIT_KEEP).onFailure {
                 Log.e(TAG, "could not create $GIT_KEEP in ${folder.path}: ${it.message}")
             }
@@ -236,11 +199,8 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
             return@withLock complain(R.string.error_folder_already_exist, newRelativePath)
         }
 
-        val parentPath = getParentPath(newRelativePath)
-        if (parentPath.isNotEmpty() &&
-            !NodeFs.Folder.fromPath(repoPath, parentPath).exist()
-        ) {
-            return@withLock complain(R.string.error_folder_not_found, parentPath)
+        missingParent(newRelativePath)?.let {
+            return@withLock complain(R.string.error_folder_not_found, it)
         }
 
         update {
@@ -252,6 +212,11 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
             success(Unit)
         }
     }
+
+    private fun missingParent(relativePath: String): String? =
+        getParentPath(relativePath).takeIf {
+            it.isNotEmpty() && !NodeFs.Folder.fromPath(repoPath, it).exist()
+        }
 
     private fun complain(@StringRes text: Int, vararg args: Any?): Result<Unit> {
         val message = uiHelper.getString(text, *args)
@@ -290,13 +255,6 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
             uiHelper.makeToast(message)
         }
 
-    /**
-     * The files first and the index second. Both are written one after the
-     * other and the process can die between them, so the only question is which
-     * may be behind: a row left over for a file that is gone is noticed when
-     * the note is opened, while a file with no row is simply not in the list —
-     * and the next start reads the files again either way.
-     */
     private suspend fun <T> update(
         f: suspend () -> Result<T>
     ): Result<T> {

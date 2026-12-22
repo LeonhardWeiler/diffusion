@@ -17,7 +17,6 @@ enum class GitExceptionType {
 
 private const val LOGGED_FRAMES = 10
 
-/** What every failure of [GitManager] arrives as, with a localized message. */
 class GitException(
     val type: GitExceptionType,
     message: String?
@@ -34,11 +33,7 @@ class GitException(
     constructor(type: GitExceptionType) : this(type, null)
 }
 
-/**
- * Walks the causes rather than reading the sentence on top: a key that was
- * refused and a name that would not resolve both arrive as a TransportException,
- * and only one of the two is worth keeping quiet about.
- */
+/** A refused key and a missing network both arrive as a TransportException. */
 internal fun isNetworkFailure(e: Throwable): Boolean {
     var cause: Throwable? = e
 

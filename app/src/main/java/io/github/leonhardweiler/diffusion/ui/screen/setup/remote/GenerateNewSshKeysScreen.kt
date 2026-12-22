@@ -54,8 +54,6 @@ fun GenerateNewSshKeysScreen(
         val publicKey = rememberSaveable { mutableStateOf(storedKey?.publicKey.orEmpty()) }
         val privateKey = rememberSaveable { mutableStateOf(storedKey?.privateKey.orEmpty()) }
 
-        val passphrase = rememberSaveable { mutableStateOf(storedKey?.passphrase) }
-
         val keyCopied = rememberSaveable { mutableStateOf(storedKey != null) }
 
         val justCopied = remember { mutableStateOf(false) }
@@ -69,12 +67,14 @@ fun GenerateNewSshKeysScreen(
             justCopied.value = false
         }
 
+        fun generateKey() {
+            val (public, private) = generateSshKeys()
+            publicKey.value = public
+            privateKey.value = private
+        }
+
         if (storedKey == null) {
-            LaunchedEffect(true) {
-                val (public, private) = generateSshKeys()
-                publicKey.value = public
-                privateKey.value = private
-            }
+            LaunchedEffect(true) { generateKey() }
         }
 
         val clipboard = LocalClipboard.current
@@ -92,19 +92,6 @@ fun GenerateNewSshKeysScreen(
             }
         }
 
-        fun startClone() {
-            cloneWith(
-                Cred.Ssh(
-                    publicKey = publicKey.value,
-                    privateKey = privateKey.value,
-                    passphrase = passphrase.value
-                )
-            )
-        }
-
-        // waits for the copy: a key generated here and never taken away is one
-        // the remote has never seen, and the authentication error that follows
-        // says nothing about the step that was skipped
         val canStart = keyCopied.value &&
                 SshKeyValidation.isKeyPair(publicKey.value, privateKey.value)
 
@@ -117,66 +104,61 @@ fun GenerateNewSshKeysScreen(
                 }
             )
         ) {
-            if (storedKey != null) {
-                SetupLine(text = "1. " + stringResource(R.string.add_key_if_missing)) {
-                    KeyBox(publicKey = publicKey.value)
-                    CopyKeyButton(justCopied = justCopied, onCopy = ::copyKey)
-                    OpenRepositoryButton(remoteUrl = remoteUrl)
-                }
-
-                SetupLine(
-                    text = "2. " + stringResource(
-                        if (alreadyOnDevice) R.string.try_syncing else R.string.try_cloning
-                    )
-                ) {
-                    StartButton(
-                        alreadyOnDevice = alreadyOnDevice,
-                        enabled = canStart,
-                        onClick = ::startClone,
-                    )
-                }
-
-                return@SetupPage
-            }
-
-            SetupLine(text = "1. " + stringResource(R.string.copy_the_key)) {
+            SetupLine(
+                text = "1. " + stringResource(
+                    if (storedKey == null) R.string.copy_the_key else R.string.add_key_if_missing
+                )
+            ) {
                 KeyBox(publicKey = publicKey.value)
                 CopyKeyButton(justCopied = justCopied, onCopy = ::copyKey)
 
-                SetupButton(
-                    text = stringResource(R.string.regenerate_key),
-                    onClick = {
-                        val (public, private) = generateSshKeys()
-                        publicKey.value = public
-                        privateKey.value = private
-                        passphrase.value = null
-                        keyCopied.value = false
-                        justCopied.value = false
-                        copyCount.intValue = 0
-                    }
-                )
+                if (storedKey == null) {
+                    SetupButton(
+                        text = stringResource(R.string.regenerate_key),
+                        onClick = {
+                            generateKey()
+                            keyCopied.value = false
+                            justCopied.value = false
+                            copyCount.intValue = 0
+                        }
+                    )
+                } else {
+                    OpenRepositoryButton(remoteUrl = remoteUrl)
+                }
             }
 
-            SetupLine(text = "2. " + stringResource(R.string.paste_deploy_key_no_provider)) {
-                OpenRepositoryButton(remoteUrl = remoteUrl)
+            if (storedKey == null) {
+                SetupLine(text = "2. " + stringResource(R.string.paste_deploy_key_no_provider)) {
+                    OpenRepositoryButton(remoteUrl = remoteUrl)
+                }
             }
 
             SetupLine(
-                text = "3. " + stringResource(
+                text = (if (storedKey == null) "3. " else "2. ") + stringResource(
                     if (alreadyOnDevice) R.string.try_syncing else R.string.try_cloning
                 )
             ) {
-                Text(
-                    modifier = Modifier.padding(bottom = 8.dp),
-                    text = stringResource(R.string.copy_key_first),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (storedKey == null) {
+                    Text(
+                        modifier = Modifier.padding(bottom = 8.dp),
+                        text = stringResource(R.string.copy_key_first),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
                 StartButton(
                     alreadyOnDevice = alreadyOnDevice,
                     enabled = canStart,
-                    onClick = ::startClone,
+                    onClick = {
+                        cloneWith(
+                            Cred.Ssh(
+                                publicKey = publicKey.value,
+                                privateKey = privateKey.value,
+                                passphrase = storedKey?.passphrase
+                            )
+                        )
+                    },
                 )
             }
         }

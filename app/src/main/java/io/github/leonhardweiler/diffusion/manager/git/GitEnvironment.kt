@@ -6,11 +6,7 @@ import org.eclipse.jgit.util.FS
 import org.eclipse.jgit.util.SystemReader
 import java.io.File
 
-/**
- * Runs before the first JGit call. Without it JGit goes looking for an
- * /etc/gitconfig and a git executable to ask about it, neither of which Android
- * has, so the system and jgit configs are pointed at files that do not exist.
- */
+/** JGit looks for /etc/gitconfig and a git executable, and Android has neither. */
 object GitEnvironment {
     @Volatile
     private var home: File? = null

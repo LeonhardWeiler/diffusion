@@ -50,9 +50,7 @@ class MainActivity : ComponentActivity() {
             }
 
             DiffusionTheme(darkTheme = darkTheme) {
-                // remember, never rememberSaveable: the open repository and the
-                // note index are process state while the backstack survives in
-                // the bundle, so a killed process came back to an empty list
+                // not rememberSaveable: the open repository dies with the process
                 val repoOpened = remember { runBlocking { vm.tryInit() } }
 
                 val startDestination: Destination = remember {

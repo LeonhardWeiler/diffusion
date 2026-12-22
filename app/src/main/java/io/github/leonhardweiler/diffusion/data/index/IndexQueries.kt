@@ -10,13 +10,7 @@ import kotlinx.coroutines.ensureActive
 
 private const val TAG = "IndexQueries"
 
-/**
- * The dates as they were when the list was last put in order. The date a row
- * shows is current, the place it stands is not: a save reaches the list at once
- * but must not take the row with it, or the note somebody is about to tap jumps
- * to the top while they look at it. By id, so a rename keeps its place; a note
- * the snapshot has never seen stands where its own date puts it.
- */
+/** By id, taken at the last sort, so a save never moves a row under the finger. */
 fun IndexState.sortDatesNow(): Map<Int, Long> =
     notes.values.associate { it.id to it.lastModifiedTimeMillis }
 
@@ -28,7 +22,6 @@ fun IndexState.notesIn(
         .filter { it.parentPath() == folderPath }
         .sortedWith(byDate(sortDates))
 
-/** A folder has no date of its own and takes the newest note under it. */
 fun IndexState.foldersIn(
     folderPath: String,
     sortDates: Map<Int, Long> = emptyMap()
@@ -54,7 +47,6 @@ fun IndexState.foldersIn(
         }
         .sortedWith(byFolderDate)
 
-/** The one thing here that spans subfolders, and the one that reads files. */
 suspend fun IndexState.search(
     folderPath: String,
     query: String,
@@ -99,9 +91,6 @@ private fun NoteHeader.holdsText(rootPath: String, needle: String): Boolean {
 private fun NoteHeader.sortDate(sortDates: Map<Int, Long>): Long =
     sortDates[id] ?: lastModifiedTimeMillis
 
-// two notes can carry the same date — a clone stamps whole folders with the
-// commit they came from — so path decides, and the same folder read twice
-// reads the same way
 private fun byDate(sortDates: Map<Int, Long>) =
     compareByDescending<NoteHeader> { it.sortDate(sortDates) }.thenBy { it.relativePath }
 

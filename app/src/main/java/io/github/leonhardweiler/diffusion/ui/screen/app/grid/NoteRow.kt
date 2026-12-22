@@ -73,8 +73,6 @@ internal fun NoteListRow(
         )
     }
 
-    // asked by id, because a row is handed a new NoteHeader whenever anything
-    // about the note changes
     val selected = selectedNotes.holds(gridNote.note)
 
     val formattedDate = remember(gridNote.note.lastModifiedTimeMillis) {
@@ -99,9 +97,7 @@ internal fun NoteListRow(
                     when {
                         isSelecting -> vm.selectNote(gridNote.note, add = !selected)
                         isNote -> vm.openNote(gridNote.note, onEditClick)
-                        else -> vm.openExternally(gridNote.note) {
-                            openFileWithAnotherApp(context, it)
-                        }
+                        else -> openFileWithAnotherApp(context, vm.absolutePath(gridNote.note))
                     }
                 }
             )

@@ -36,12 +36,7 @@ sealed interface ResolvedPath {
     data class Bad(val problem: PathProblem) : ResolvedPath
 }
 
-/**
- * What a note is called is a path, not a name: `../notes.md` is a folder up,
- * `archive/notes.md` one beside it, `/notes.md` the root. Read against the
- * folder the thing is in now; the target folder has to exist already, the way
- * mv wants it.
- */
+/** `../notes.md` is a folder up, `/notes.md` the root. */
 fun resolveRepoPath(parentPath: String, typed: String): ResolvedPath {
     val trimmed = typed.trim()
     if (trimmed.isEmpty()) return ResolvedPath.Bad(PathProblem.Empty)
@@ -77,7 +72,6 @@ fun resolveRepoPath(parentPath: String, typed: String): ResolvedPath {
     return ResolvedPath.Ok(segments.joinToString("/"))
 }
 
-/** A last segment with no dot keeps the extension the note already has. */
 fun keepExtension(typed: String, currentExtension: String): String =
     if (typed.substringAfterLast('/').contains('.') || currentExtension.isEmpty()) {
         typed

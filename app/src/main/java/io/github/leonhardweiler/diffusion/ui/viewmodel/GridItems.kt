@@ -8,7 +8,6 @@ import io.github.leonhardweiler.diffusion.helper.getParentPath
 import io.github.leonhardweiler.diffusion.ui.model.GridItem
 import io.github.leonhardweiler.diffusion.ui.model.GridNote
 
-/** The four things the list is built from, so that one flow carries them. */
 internal data class ListInput(
     val state: IndexState,
     val folderPath: String,
@@ -16,12 +15,6 @@ internal data class ListInput(
     val sortDates: Map<Int, Long>,
 )
 
-/**
- * The rows of the list: the `..` row and the folders first, the notes after
- * them. A search shows no folder rows at all — it spans subfolders, so they are
- * not what was asked for — and names its results by their full path, which is
- * what [GridNote.isUnique] carries.
- */
 internal suspend fun ListInput.gridItems(): List<GridItem> {
     val notes = if (query.isEmpty()) {
         state.notesIn(folderPath, sortDates)

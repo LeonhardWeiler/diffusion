@@ -9,8 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-// written out rather than built with togetherWith, which hands out a
-// SizeTransform: every screen fills the window, so there is nothing to animate
+// togetherWith would bring a SizeTransform
 fun crossFade() = ContentTransform(
     targetContentEnter = fadeIn(tween()),
     initialContentExit = fadeOut(tween()),

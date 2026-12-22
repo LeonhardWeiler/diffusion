@@ -27,7 +27,6 @@ private const val CHEAP_NOTE_CHARS = 16 * 1024
 
 private const val MAX_SAVE_DEBOUNCE_MS = 3_000L
 
-/** A save writes the whole file, so a note with a book in it waits longer. */
 internal fun saveDelayMillis(length: Int): Long {
     if (length <= CHEAP_NOTE_CHARS) return SAVE_DEBOUNCE_MS
 
@@ -112,7 +111,6 @@ open class TextVM() : ViewModel() {
         onSuccess()
     }
 
-    /** A note typed back to what it was keeps the date it was opened with. */
     private fun noteAsEdited(): Note = Note.new(
         relativePath = previousNote.relativePath,
         content = content.value.text,

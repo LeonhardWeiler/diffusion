@@ -98,13 +98,8 @@ class SettingsViewModel : ViewModel() {
 
     fun reloadIndex() {
         appScope.launch {
-            val res = activeRepo.storageManager.rebuildIndex()
-            res.onFailure {
-                uiHelper.makeToast("$it")
-            }
-            res.onSuccess {
-                uiHelper.makeToast(uiHelper.getString(R.string.success_reload))
-            }
+            activeRepo.storageManager.rebuildIndex()
+            uiHelper.makeToast(uiHelper.getString(R.string.success_reload))
         }
     }
 }

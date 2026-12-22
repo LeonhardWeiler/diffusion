@@ -64,11 +64,7 @@ fun GenericTextField(
             caretScroller.keepCaretVisible(caretRect() ?: return@LaunchedEffect)
         }
 
-        // the column scrolls, not the field: a TextField that scrolls itself is
-        // re-measured when the keyboard takes half the screen and comes back at
-        // the first line. BasicTextField because the material one keeps its
-        // text layout to itself, and the padding is what the reader pads its
-        // list with, so reading and writing start at the same height.
+        // a TextField that scrolls itself jumps to the first line when the keyboard opens
         Column(modifier = Modifier.verticalScroll(scrollState)) {
             BasicTextField(
                 modifier = Modifier
