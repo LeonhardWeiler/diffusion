@@ -48,6 +48,8 @@ The app opens in a stream of everything you wrote, the newest at the bottom. Eac
 
 The folder of a note is its tag. Type `#` while writing to pick one or make a new one. Swipe an entry to the left to change or remove its tag; there you can also rename the tag for all its entries, and giving it the name of another tag merges the two.
 
+Swipe an entry far to the right to make it a task, and again to make it a plain note. A date or time in your text, such as "tomorrow at 10:00" or "23.12.", never makes a task by itself: the app offers it while you write, and one tap accepts. Tap the date of a task to change or remove it. If you later change the date in the text, the task follows. The button above the message field shows only the open tasks, the most urgent at the bottom; what you send there becomes a task.
+
 Tapping an entry opens it for reading. Tap the text to change it, or the arrows for the large editor. A message you have not sent yet is still there when you come back.
 
 The folder button leads to the file browser and the search. The app always shows exactly one repository. Tapping a repository in that list switches to it. Closing a repository only makes Diffusion forget where it is; the folder and its notes stay untouched.

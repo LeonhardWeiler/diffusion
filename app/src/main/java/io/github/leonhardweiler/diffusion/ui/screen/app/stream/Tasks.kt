@@ -182,11 +182,10 @@ private fun ToggleButton(
     icon: ImageVector?,
     isOn: Boolean,
     onChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
-            .padding(horizontal = 12.dp)
+        modifier = Modifier
+            .padding(start = 12.dp, top = 8.dp, end = 12.dp)
             .clip(ButtonShape)
             .background(
                 if (isOn) MaterialTheme.colorScheme.secondaryContainer

@@ -183,7 +183,7 @@ private fun CardBar(
     ) {
         task?.let { DoneBox(it, onTask) }
 
-        Box(modifier = Modifier.weight(1f)) {
+        Box(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
             EntryMeta(
                 written = date,
                 task = task,
