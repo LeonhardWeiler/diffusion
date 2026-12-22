@@ -2,6 +2,9 @@ package io.github.leonhardweiler.diffusion.ui.screen.app
 
 import androidx.compose.animation.ContentTransform
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import io.github.leonhardweiler.diffusion.MyApp
+import io.github.leonhardweiler.diffusion.helper.openFileWithAnotherApp
 import io.github.leonhardweiler.diffusion.ui.navigation.NavHost
 import io.github.leonhardweiler.diffusion.ui.navigation.rememberBackstack
 import io.github.leonhardweiler.diffusion.ui.destination.AppDestination
@@ -20,6 +23,7 @@ fun AppScreen(
     onRepoChanged: () -> Unit,
 ) {
     val backstack = rememberBackstack(appDestination)
+    val context = LocalContext.current
 
     NavHost(
         backstack = backstack,
@@ -48,7 +52,11 @@ fun AppScreen(
                 relativePath = it.relativePath,
                 onFinished = {
                     backstack.pop()
-                }
+                },
+                onOpen = { entry ->
+                    if (entry.isNote) openEditor(entry.relativePath)
+                    else openFileWithAnotherApp(context, "${MyApp.appModule.activeRepo.path}/${entry.relativePath}")
+                },
             )
 
             is AppDestination.Settings -> SettingsNav(

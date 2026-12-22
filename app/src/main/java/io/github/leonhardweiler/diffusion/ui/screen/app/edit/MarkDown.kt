@@ -12,7 +12,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -39,6 +43,10 @@ import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownTableBasicText
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.model.rememberMarkdownState
+import io.github.leonhardweiler.diffusion.data.index.Entry
+import io.github.leonhardweiler.diffusion.data.index.markdownOf
+import io.github.leonhardweiler.diffusion.data.index.refsIn
+import io.github.leonhardweiler.diffusion.ui.screen.app.stream.rememberRefTargets
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.MarkDownVM
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
@@ -55,7 +63,9 @@ fun MarkDownContent(
     isReadOnlyModeActive: Boolean,
     readScrollState: LazyListState,
     writeScrollState: ScrollState,
+    onOpen: (Entry) -> Unit,
 ) {
+    val entries by vm.entries.collectAsState()
     var readText by remember {
         mutableStateOf(if (isReadOnlyModeActive) vm.content.text.toString() else "")
     }
@@ -66,61 +76,77 @@ fun MarkDownContent(
         if (isReadOnlyModeActive) readText = vm.content.text.toString()
     }
 
-    val markdownState = rememberMarkdownState(readText)
+    val targets = rememberRefTargets(entries, vm.fileName)
+    val shownText = remember(readText, targets) { markdownOf(readText, targets::contains) }
+
+    val browser = LocalUriHandler.current
+    val uriHandler = object : UriHandler {
+        override fun openUri(uri: String) {
+            val name = uri.takeIf { it.startsWith("@") }?.drop(1)?.trim()?.toIntOrNull()
+                ?.let { refsIn(readText).getOrNull(it) }
+                ?.fileName
+
+            if (name == null) browser.openUri(uri) else entries.find { it.fileName == name }?.let(onOpen)
+        }
+    }
+
+    val markdownState = rememberMarkdownState(shownText)
 
     // a tick must not reach the parser; "[ ]" and "[x]" have the same length, so offsets stay valid
     val ticked = remember(readText, takenOver) { mutableStateMapOf<Int, Boolean>() }
 
     if (isReadOnlyModeActive) {
-        SelectionContainer {
-            Markdown(
-                markdownState = markdownState,
-                modifier = Modifier.fillMaxSize(),
-                components = markdownComponents(
-                    table = { model -> WideTable(model) },
-                    checkbox = { model ->
-                        val node = model.node
-                        val asParsed = model.content
-                            .substring(node.startOffset, node.endOffset)
-                            .contains('x', ignoreCase = true)
+        CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+            SelectionContainer {
+                Markdown(
+                    markdownState = markdownState,
+                    modifier = Modifier.fillMaxSize(),
+                    components = markdownComponents(
+                        table = { model -> WideTable(model) },
+                        checkbox = { model ->
+                            val node = model.node
+                            val asParsed = model.content
+                                .substring(node.startOffset, node.endOffset)
+                                .contains('x', ignoreCase = true)
 
-                        Checkbox(
-                            modifier = Modifier
-                                .padding(end = CheckBoxTextGap)
-                                .size(CheckBoxSize),
-                            checked = ticked[node.startOffset] ?: asParsed,
-                            onCheckedChange = { checked ->
-                                ticked[node.startOffset] = checked
-                                vm.toggleCheckBox(node.startOffset, node.endOffset)
-                            },
-                        )
-                    }
-                ),
-                loading = { modifier ->
-                    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                },
-                success = { state, components, modifier ->
-                    LazyColumn(
-                        modifier = modifier.fillMaxSize(),
-                        state = readScrollState,
-                        contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(),
-                    ) {
-                        items(
-                            items = state.node.children,
-                            key = { node -> node.startOffset },
-                            contentType = { node -> node.type },
-                        ) { node ->
-                            MarkdownElement(
-                                node = node,
-                                components = components,
-                                content = state.content,
+                            Checkbox(
+                                modifier = Modifier
+                                    .padding(end = CheckBoxTextGap)
+                                    .size(CheckBoxSize),
+                                checked = ticked[node.startOffset] ?: asParsed,
+                                onCheckedChange = { checked ->
+                                    ticked[node.startOffset] = checked
+                                    vm.toggleCheckBox(node.startOffset, node.endOffset)
+                                },
                             )
                         }
+                    ),
+                    loading = { modifier ->
+                        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    },
+                    success = { state, components, modifier ->
+                        LazyColumn(
+                            modifier = modifier.fillMaxSize(),
+                            state = readScrollState,
+                            contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(),
+                        ) {
+                            items(
+                                items = state.node.children,
+                                key = { node -> node.startOffset },
+                                contentType = { node -> node.type },
+                            ) { node ->
+                                MarkdownElement(
+                                    node = node,
+                                    components = components,
+                                    content = state.content,
+                                )
+                            }
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     } else {
         GenericTextField(

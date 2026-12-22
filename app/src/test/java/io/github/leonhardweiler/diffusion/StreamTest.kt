@@ -138,8 +138,8 @@ class StreamTest {
 
     @Test
     fun a_link_works_both_ways_and_survives_a_new_tag() {
-        fun entry(path: String, hoursAgo: Long, replyTo: String? = null) =
-            entryOf(header(path), Written(noon.minusHours(hoursAgo), true), withReply("text", replyTo))
+        fun entry(path: String, hoursAgo: Long, replyTo: String? = null, text: String = "text") =
+            entryOf(header(path), Written(noon.minusHours(hoursAgo), true), withReply(text, replyTo))
 
         val entries = listOf(
             entry("x/late.md", 0, replyTo = "reply.md"),
@@ -147,18 +147,23 @@ class StreamTest {
             entry("self.md", 2, replyTo = "self.md"),
             entry("reply.md", 3, replyTo = "first.md"),
             entry("moved/first.md", 48),
+            entry("ref.md", 49, text = "# [[lost.md|a]]\n[[target.md|b]] [[gone.md|c]] [[ref.md|d]]"),
+            entry("target.md", 50),
         )
         val rows = rowsOf(entries.map(Links(entries)::messageOf))
 
         assertEquals(
-            listOf("reply.md", null, null, "first.md", null),
+            listOf("reply.md", null, null, "first.md", null, null, null),
             entries.map { rows.messageNamed(it.fileName)?.repliesTo?.fileName },
         )
+
+        assertEquals(listOf("target.md"), rows.messageNamed("ref.md")?.refs?.map { it.fileName })
 
         mapOf(
             "first.md" to listOf("reply.md", "moved/first.md"),
             "reply.md" to listOf("x/late.md", "reply.md", "moved/first.md"),
-            "lost.md" to listOf("lost.md"),
+            "lost.md" to listOf("lost.md", "ref.md"),
+            "target.md" to listOf("ref.md", "target.md"),
             "self.md" to listOf("self.md"),
             "gone.md" to emptyList(),
         ).forEach { (name, linked) ->

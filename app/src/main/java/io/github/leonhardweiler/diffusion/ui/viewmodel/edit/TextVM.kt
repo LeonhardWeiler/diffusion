@@ -57,6 +57,8 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
     private val storageManager = repo.storageManager
     private val prefs = MyApp.appModule.appPreferences
 
+    val entries = repo.entries
+
     private val saving = Mutex()
 
     /** What [text] was typed on top of. */

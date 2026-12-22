@@ -1,12 +1,20 @@
 package io.github.leonhardweiler.diffusion.manager
 
 import android.util.Log
+import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.data.repo.RepoStore
 import io.github.leonhardweiler.diffusion.data.repo.repoNameOf
 import io.github.leonhardweiler.diffusion.ui.model.Cred
 import io.github.leonhardweiler.diffusion.ui.model.GitAuthor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 
 private const val TAG = "RepoSession"
 
@@ -28,6 +36,13 @@ class RepoSession(
     val noteIndex: NoteIndex = NoteIndex()
 
     val gitManager: GitManager = GitManager(env.context, env.uiHelper)
+
+    /** All of them once read, the newest first. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val entries: StateFlow<List<Entry>> = noteIndex.state
+        .flatMapLatest(::readEntries)
+        .flowOn(Dispatchers.Default)
+        .stateIn(env.appScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val storageManager: StorageManager by lazy { StorageManager(this, env) }
 

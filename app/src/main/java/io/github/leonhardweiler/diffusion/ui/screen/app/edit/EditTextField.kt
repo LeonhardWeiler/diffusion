@@ -1,22 +1,27 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.edit
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.then
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,17 +31,27 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextLayoutResult
+import io.github.leonhardweiler.diffusion.data.index.Ref
+import io.github.leonhardweiler.diffusion.data.index.readable
+import io.github.leonhardweiler.diffusion.data.index.readableOffset
+import io.github.leonhardweiler.diffusion.data.index.refsIn
+import io.github.leonhardweiler.diffusion.ui.screen.app.stream.rememberRefLabels
+import io.github.leonhardweiler.diffusion.ui.screen.app.stream.rememberRefTargets
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
 import kotlinx.coroutines.flow.filterNotNull
 
-// Android copies the whole text for every line it draws if the text is long and pure ASCII
-private val NonAsciiEnd = OutputTransformation { append("\u200B") }
-
-/** Without [hasCaret] the field can have the focus, and so the keyboard, but takes no input. */
+/**
+ * Without [hasCaret] the field can have the focus, and so the keyboard, but takes no input.
+ * [onTap] gets the link that was tapped, and returns whether the caret stays where it is.
+ */
 @Composable
 fun GenericTextField(
     vm: TextVM,
@@ -44,6 +59,7 @@ fun GenericTextField(
     modifier: Modifier = Modifier,
     fieldModifier: Modifier = Modifier,
     hasCaret: Boolean = true,
+    onTap: ((Ref?) -> Boolean)? = null,
 ) {
     BoxWithConstraints(modifier = modifier) {
         val fieldMinHeight = minHeight
@@ -63,15 +79,31 @@ fun GenericTextField(
 
         var isFocused by remember { mutableStateOf(false) }
 
-        val textTop = with(LocalDensity.current) {
-            TextFieldDefaults.contentPaddingWithoutLabel().calculateTopPadding().toPx()
+        val textStart = with(LocalDensity.current) {
+            val padding = TextFieldDefaults.contentPaddingWithoutLabel()
+            Offset(padding.calculateStartPadding(LocalLayoutDirection.current).toPx(), padding.calculateTopPadding().toPx())
         }
+
+        val targets = rememberRefTargets(vm.entries.collectAsState().value, vm.fileName)
+        val refs by remember(vm) { derivedStateOf { refsIn(vm.content.text) } }
+
+        fun refAt(position: Offset): Ref? {
+            val shown = layout ?: return null
+            val at = position - textStart
+            val offset = shown.getOffsetForPosition(at)
+            val letter = listOf(offset - 1, offset).find {
+                it in shown.layoutInput.text.indices && shown.getBoundingBox(it).contains(at)
+            } ?: return null
+
+            return readable(vm.content.text, refs).second.find { letter in it.range && it.fileName in targets }
+        }
+        val currentOnTap by rememberUpdatedState { position: Offset -> onTap?.invoke(refAt(position)) == true }
 
         fun caretRect() = caretRectOf(
             // the text changes one layout pass before its layout does
-            layout?.takeIf { it.layoutInput.text.length == vm.content.text.length + 1 },
-            vm.content.selection,
-            textTop,
+            layout?.takeIf { it.layoutInput.text.length == refs.readableOffset(vm.content.text.length) + 1 },
+            refs.readableOffset(vm.content.selection.start),
+            textStart.y,
         )
 
         LaunchedEffect(caretScroller) {
@@ -92,6 +124,13 @@ fun GenericTextField(
                 modifier = fieldModifier
                     .fillMaxWidth()
                     .heightIn(min = fieldMinHeight)
+                    .pointerInput(vm) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+                            if (currentOnTap(up.position)) up.consume()
+                        }
+                    }
                     .onFocusChanged { state ->
                         isFocused = state.isFocused
                         if (state.isFocused) {
@@ -103,7 +142,7 @@ fun GenericTextField(
                     .caretIntoView(),
                 state = vm.content,
                 inputTransformation = inputTransformation,
-                outputTransformation = NonAsciiEnd,
+                outputTransformation = rememberRefLabels(targets),
                 onTextLayout = { getResult -> layout = getResult() },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = LocalContentColor.current

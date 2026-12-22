@@ -17,26 +17,23 @@ import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.Filter
-import io.github.leonhardweiler.diffusion.data.index.IndexState
 import io.github.leonhardweiler.diffusion.data.index.LIMIT_FILE_SIZE
 import io.github.leonhardweiler.diffusion.data.index.Links
 import io.github.leonhardweiler.diffusion.data.index.Sign
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
-import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.dueIn
-import io.github.leonhardweiler.diffusion.data.index.entryOf
 import io.github.leonhardweiler.diffusion.data.index.filtersFor
 import io.github.leonhardweiler.diffusion.data.index.joined
 import io.github.leonhardweiler.diffusion.data.index.openTasksOf
 import io.github.leonhardweiler.diffusion.data.index.passing
+import io.github.leonhardweiler.diffusion.data.index.readable
 import io.github.leonhardweiler.diffusion.data.index.replyOf
 import io.github.leonhardweiler.diffusion.data.index.rowsOf
 import io.github.leonhardweiler.diffusion.data.index.search
 import io.github.leonhardweiler.diffusion.data.index.signIn
 import io.github.leonhardweiler.diffusion.data.index.splitHead
 import io.github.leonhardweiler.diffusion.data.index.splitTag
-import io.github.leonhardweiler.diffusion.data.index.streamOf
 import io.github.leonhardweiler.diffusion.data.index.tagOf
 import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.data.index.tagsOf
@@ -45,23 +42,16 @@ import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.withTask
 import io.github.leonhardweiler.diffusion.data.index.withoutSign
 import io.github.leonhardweiler.diffusion.data.index.wordsIn
-import io.github.leonhardweiler.diffusion.data.index.writtenAt
-import io.github.leonhardweiler.diffusion.data.index.writtenIn
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
-import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
 import io.github.leonhardweiler.diffusion.utils.toResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -73,8 +63,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 private const val TAG = "StreamViewModel"
-
-private const val HEAD_BYTES = 2_000
 
 private const val DRAFT_DEBOUNCE_MS = 500L
 
@@ -247,11 +235,7 @@ class StreamViewModel : ViewModel() {
         storageManager.startWrite { retag(moves) }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val entries: StateFlow<List<Entry>> = repo.noteIndex.state
-        .flatMapLatest(::entriesOf)
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val entries: StateFlow<List<Entry>> = repo.entries
 
     val rows: StateFlow<List<StreamRow>> = entries
         .map { rowsOf(it.map(Links(it)::messageOf)) }
@@ -338,59 +322,9 @@ class StreamViewModel : ViewModel() {
     private suspend fun readWhole(entry: Entry): String? = withContext(Dispatchers.IO) {
         val file = NodeFs.File.fromPath(repo.path, entry.relativePath)
 
-        toResult { if (file.fileSize() > LIMIT_FILE_SIZE) null else splitHead(file.readText()).second.trim() }
+        toResult { if (file.fileSize() > LIMIT_FILE_SIZE) null else readable(splitHead(file.readText()).second.trim()).first }
             .onFailure { Log.w(TAG, "could not read ${entry.relativePath}") }
             .getOrNull()
-    }
-
-    private fun entriesOf(state: IndexState) = flow {
-        val notes = state.notes.values
-        val known = repo.noteIndex.entries
-        val undated = repo.noteIndex.undated
-
-        suspend fun show() = streamOf(
-            dated = notes.mapNotNull { note ->
-                (writtenIn(note.fileName) ?: undated[note.fileName])?.let { note to it }
-            },
-            known = known,
-            read = { files -> readHeads(state.rootPath, files).also { known += it } },
-            emit = { emit(it) },
-        )
-
-        val unknown = notes.filter { writtenIn(it.fileName) == null && it.fileName !in undated }
-        if (unknown.isNotEmpty()) {
-            show()
-
-            val committed = repo.gitManager.firstCommitTimes(unknown.mapTo(HashSet()) { it.fileName })
-            unknown.forEach {
-                undated[it.fileName] = writtenAt(committed[it.fileName] ?: it.lastModifiedTimeMillis)
-            }
-        }
-
-        show()
-    }
-
-    private suspend fun readHeads(
-        rootPath: String,
-        files: List<Pair<NoteHeader, Written>>,
-    ): Map<String, Pair<Long, Entry>> = coroutineScope {
-        files.map { (header, written) ->
-            async(Dispatchers.IO) {
-                val head = if (header.isNote()) {
-                    toResult { NodeFs.File.fromPath(rootPath, header.relativePath).readHead(HEAD_BYTES) }
-                        .onFailure { Log.w(TAG, "could not read ${header.relativePath}") }
-                        .getOrDefault("")
-                } else {
-                    null
-                }
-
-                // a character that does not fit is missing at the end
-                val isCut = head != null && head.encodeToByteArray().size > HEAD_BYTES - 4
-                val entry = entryOf(header, written, head).copy(isCut = isCut)
-
-                header.relativePath to (header.lastModifiedTimeMillis to entry)
-            }
-        }.awaitAll().toMap()
     }
 
     fun absolutePath(entry: Entry): String = "${repo.path}/${entry.relativePath}"
