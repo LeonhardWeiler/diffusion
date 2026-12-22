@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -35,6 +36,7 @@ private const val MAX_LINES = 6
 @Composable
 internal fun MessageInput(
     draft: TextFieldState,
+    onFocus: () -> Unit,
     onSend: () -> Unit,
     onExpand: () -> Unit,
 ) {
@@ -51,6 +53,7 @@ internal fun MessageInput(
         BasicTextField(
             modifier = Modifier
                 .weight(1f)
+                .onFocusChanged { if (it.isFocused) onFocus() }
                 .padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
             state = draft,
             lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),

@@ -86,6 +86,7 @@ fun StreamScreen(
                     vm = vm,
                     listState = listState,
                     onEntryClick = { entry ->
+                        tagging = null
                         if (entry.isNote) opened = entry.relativePath
                         else openFileWithAnotherApp(context, vm.absolutePath(entry))
                     },
@@ -99,6 +100,7 @@ fun StreamScreen(
 
                 MessageInput(
                     draft = vm.draft,
+                    onFocus = { tagging = null },
                     onSend = {
                         scope.launch { listState.scrollToItem(0) }
                         vm.send()

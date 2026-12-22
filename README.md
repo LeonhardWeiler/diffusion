@@ -44,7 +44,9 @@ To add a repository to Diffusion, you can either clone a repository or open an e
 
 Diffusion holds as many repositories as you set up. They are listed under **Settings → Repositories**, each with its own cloud button — tapping it syncs that repository, and a dot on it means that repository has changes the remote has not seen. The gear beside a repository leads to everything that belongs to it alone: its commit author, its remote, the SSH key it uses (with buttons to copy or replace it), where its folder is, and whether it syncs on its own. The plus under the list adds another one.
 
-The app opens in a stream of everything you wrote, the newest at the bottom. Each message becomes a file of its own, so you never have to name or file anything. An entry stays where it was first written, also when you change it later: at the date in its file name, or else on the day the file was added to the repository. The folder of a note is shown as its tag.
+The app opens in a stream of everything you wrote, the newest at the bottom. Each message becomes a file of its own, so you never have to name or file anything. An entry stays where it was first written, also when you change it later: at the date in its file name, or else on the day the file was added to the repository.
+
+The folder of a note is its tag. Type `#` while writing to pick one or make a new one. Swipe an entry to the left to change or remove its tag; there you can also rename the tag for all its entries, and giving it the name of another tag merges the two.
 
 Tapping an entry opens it for reading. Tap the text to change it, or the arrows for the large editor. A message you have not sent yet is still there when you come back.
 

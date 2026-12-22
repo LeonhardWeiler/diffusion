@@ -66,7 +66,9 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - One file per message, named by the second it was sent. An entry stands where it was first written and never moves:
   at the date in its file name, else at the commit that added it, never at its mtime.
   A file that is not committed yet uses its mtime until the app starts again.
-- The tag of an entry is its folder, for now. Only `tagOf` knows that.
+- The tag of an entry is its folder, for now. Only `tagOf` and `tagged` know that. A tag exists as long as an entry has it.
+- A new tag moves the file, one rename per entry. Renaming a tag to an existing one merges them.
+  Interrupted halfway, some entries keep the old tag and nothing is lost; a note never replaces another one of the same name.
 - `NoteIndex` holds no text, `StreamViewModel` holds the first 2000 bytes of every note, read newest first.
 - Undated files appear only once git said when they came, so nothing jumps.
 - The half-written message lives in `.git/diffusion-draft`, so it is neither synced nor backed up.
