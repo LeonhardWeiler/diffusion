@@ -75,6 +75,12 @@ By default, the app also syncs automatically when it is opened and when it is cl
 - The note list is rebuilt from the repository every time the app starts. For very large repositories, this may result in a short delay before all notes appear. Nothing is cached between launches; the repository itself is always treated as the source of truth.
 - Merge conflicts must be resolved manually. If the same note has been modified both locally and remotely, syncing stops and reports the affected files. Git conflict markers (`<<<<<<<`, `=======`, and `>>>>>>>`) are inserted into the note. Edit the file until only the version you want remains, then sync again to complete the merge. Until the conflict is resolved, syncing will not create any new commits, preventing conflict markers from accidentally being committed.
 
+## Contributing
+
+- [Issues](https://github.com/LeonhardWeiler/diffusion/issues): bugs, wishes and what comes next
+- [Architecture](docs/architecture.md): the decisions and their reasons
+- [Rules for contributors and agents](AGENTS.md)
+
 ## Credits
 
 Diffusion is a fork of GitNote, originally created by [wiiznokes](https://github.com/wiiznokes). Everything up to the point of the fork is their work and remains under the same license. See [wiiznokes/gitnote](https://github.com/wiiznokes/gitnote) and the [LICENSE](./LICENSE) file for details.
