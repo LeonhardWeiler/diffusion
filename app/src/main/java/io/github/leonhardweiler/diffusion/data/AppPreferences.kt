@@ -1,6 +1,7 @@
 package io.github.leonhardweiler.diffusion.data
 
 import android.content.Context
+import io.github.leonhardweiler.diffusion.data.index.RemindAt
 import io.github.leonhardweiler.diffusion.manager.PreferencesManager
 import io.github.leonhardweiler.diffusion.manager.PreferencesManager.Companion.editor
 import io.github.leonhardweiler.diffusion.ui.model.Cred
@@ -15,6 +16,16 @@ class AppPreferences(
     }
 
     val theme = enumPreference("theme", Theme.SYSTEM)
+
+    val remindOnDayBefore = enumPreference("remindOnDayBefore", OnDayBefore.EVENING)
+    val remindBefore = enumPreference("remindBefore", Before.HOUR)
+
+    suspend fun remindAt() = RemindAt(remindOnDayBefore.get().time, remindBefore.get().duration)
+
+    /** In milliseconds. Every reminder up to then was shown. */
+    val remindedUntil = longPreference("remindedUntil", 0)
+
+    val askedForNotifications = booleanPreference("askedForNotifications", false)
 
     val isInit = booleanPreference("isInit", false)
 

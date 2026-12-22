@@ -57,11 +57,11 @@ private suspend fun readFiles(
     files: List<Pair<NoteHeader, Written>>,
 ): Map<String, Pair<Long, Entry>> = coroutineScope {
     files.map { (header, written) ->
-        async(Dispatchers.IO) { header.relativePath to (header.lastModifiedTimeMillis to read(rootPath, header, written)) }
+        async(Dispatchers.IO) { header.relativePath to (header.lastModifiedTimeMillis to readEntry(rootPath, header, written)) }
     }.awaitAll().toMap()
 }
 
-private fun read(rootPath: String, header: NoteHeader, written: Written): Entry {
+internal fun readEntry(rootPath: String, header: NoteHeader, written: Written): Entry {
     if (!header.isNote()) return entryOf(header, written, head = null)
 
     val file = NodeFs.File.fromPath(rootPath, header.relativePath)

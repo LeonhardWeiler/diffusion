@@ -148,6 +148,16 @@
     <string name="delete_this_folder">Delete this folder</string>
     <string name="parent_folder">Parent folder</string>
     <string name="theme">Theme</string>
+    <string name="reminders">Reminders</string>
+    <string name="remind_on_day_before">The day before a task is due</string>
+    <string name="remind_before">Before the time of a task</string>
+    <string name="off">Off</string>
+    <string name="minutes_before_15">15 minutes before</string>
+    <string name="minutes_before_30">30 minutes before</string>
+    <string name="hour_before">1 hour before</string>
+    <string name="hours_before_2">2 hours before</string>
+    <string name="notifications_blocked">Notifications are blocked</string>
+    <string name="notifications_allow">Allow them in the settings of the device</string>
     <string name="delete_this_file">Delete this file</string>
     <string name="select_multiple_notes">Select multiple</string>
     <string name="select_all">Select all</string>

@@ -74,7 +74,16 @@ class RepoManager(
         _repos.value.filter { it.id != _active.value.id }.forEach { it.open() }
     }
 
-    suspend fun switchTo(id: String): RepoSession? = locker.withLock {
+    /** False if there is no such repository. */
+    suspend fun show(id: String): Boolean {
+        val session = switchTo(id) ?: return false
+
+        session.open()
+        session.startShowingItsNotes()
+        return true
+    }
+
+    private suspend fun switchTo(id: String): RepoSession? = locker.withLock {
         val session = _repos.value.firstOrNull { it.id == id } ?: return@withLock null
         if (session.id == _active.value.id) return@withLock session
 

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.helper.plus
 import io.github.leonhardweiler.diffusion.helper.sharedIn
+import io.github.leonhardweiler.diffusion.manager.remindedIn
 import io.github.leonhardweiler.diffusion.ui.destination.Destination
 import io.github.leonhardweiler.diffusion.ui.destination.SetupDestination
 import io.github.leonhardweiler.diffusion.ui.navigation.NavHost
@@ -44,7 +45,7 @@ class MainActivity : ComponentActivity() {
         Log.d(TAG, "onCreate")
 
         val isReplayed = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (savedInstanceState == null && !isReplayed) takeShared(intent)
+        if (savedInstanceState == null && !isReplayed) take(intent)
 
         setContent {
             val vm: MainViewModel = viewModel()
@@ -147,12 +148,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        takeShared(intent)
+        take(intent)
     }
 
-    private fun takeShared(intent: Intent) {
-        val new = sharedIn(intent) ?: return
-        MyApp.appModule.shared.update { it + new }
+    private fun take(intent: Intent) {
+        sharedIn(intent)?.let { new -> MyApp.appModule.shared.update { it + new } }
+        remindedIn(intent)?.let { MyApp.appModule.reminded.value = it }
     }
 
     override fun onStop() {

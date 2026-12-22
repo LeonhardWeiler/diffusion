@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +31,9 @@ abstract class PreferencesManager(private val context: Context, name: String) {
 
     protected fun booleanPreference(key: String, default: Boolean) =
         BooleanPreference(dataStore, key, default)
+
+    protected fun longPreference(key: String, default: Long) =
+        LongPreference(dataStore, key, default)
 
     protected inline fun <reified E : Enum<E>> enumPreference(
         key: String,
@@ -128,3 +132,10 @@ class BooleanPreference(
     override val key = booleanPreferencesKey(key)
 }
 
+class LongPreference(
+    dataStore: DataStore<Preferences>,
+    key: String,
+    default: Long
+) : BasePreference<Long>(dataStore, default) {
+    override val key = longPreferencesKey(key)
+}

@@ -23,6 +23,9 @@ fun parseDue(text: String): Due? = try {
     null
 }
 
+fun textOf(due: Due): String =
+    listOfNotNull(due.day, due.time?.let(timeFormat::format)).joinToString(" ")
+
 private fun dueOf(head: List<String>): Due? =
     head.firstNotNullOfOrNull { if (it.startsWith(DUE)) parseDue(it.removePrefix(DUE)) else null }
 
@@ -96,7 +99,7 @@ fun withTask(text: String, task: Task?): String {
     return withHead(
         head.filterNot { it.startsWith("task:") || it.startsWith("due:") } + listOfNotNull(
             task?.let { if (it.isDone) DONE else OPEN },
-            task?.due?.let { DUE + listOfNotNull(it.day, it.time?.let(timeFormat::format)).joinToString(" ") },
+            task?.due?.let { DUE + textOf(it) },
         ),
         body,
     )

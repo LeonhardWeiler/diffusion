@@ -37,6 +37,10 @@ class SettingsViewModel : ViewModel() {
         }
     }
 
+    fun updateReminders(f: suspend () -> Unit) {
+        appScope.launch { MyApp.appModule.reminders.update(f) }
+    }
+
     fun sync(repo: RepoSession) {
         repo.storageManager.announceSyncStart()
 
@@ -48,10 +52,7 @@ class SettingsViewModel : ViewModel() {
 
     fun switchTo(repo: RepoSession, onChanged: () -> Unit) {
         appScope.launch {
-            val session = repoManager.switchTo(repo.id) ?: return@launch
-
-            session.open()
-            session.startShowingItsNotes()
+            if (!repoManager.show(repo.id)) return@launch
 
             withContext(Dispatchers.Main) { onChanged() }
         }

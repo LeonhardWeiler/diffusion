@@ -1,6 +1,7 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
@@ -79,6 +80,7 @@ import io.github.leonhardweiler.diffusion.ui.viewmodel.StreamViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
+import java.time.LocalDateTime
 import java.io.Serializable
 import kotlin.random.Random
 
@@ -196,6 +198,19 @@ fun StreamScreen(
         vm.take(taken)
         wantsFocus = true
     }
+
+    val reminded by MyApp.appModule.reminded.collectAsState()
+
+    LaunchedEffect(reminded) {
+        val (repoId, fileName) = reminded ?: return@LaunchedEffect
+        if (repoId != MyApp.appModule.activeRepo.id) return@LaunchedEffect
+        MyApp.appModule.reminded.value = null
+
+        leaveSelection()
+        show(Place.At(fileName))
+    }
+
+    AskForNotifications(vm)
 
     // up here, so that what comes back always finds them
     val gallery = rememberLauncherForActivityResult(PickMultipleVisualMedia(), vm::attach)
@@ -512,6 +527,24 @@ private fun rememberArrival(places: List<Place>, rows: List<StreamRow>, listStat
         glow.animateTo(0f, tween(GLOW_MS))
     }
     return glow
+}
+
+/** Once, and not before there is something to remind of. */
+@Composable
+private fun AskForNotifications(vm: StreamViewModel) {
+    val question = rememberLauncherForActivityResult(RequestPermission()) { }
+
+    LaunchedEffect(vm) {
+        if (!MyApp.appModule.reminders.wantToAsk()) return@LaunchedEffect
+
+        vm.openTasks.first { tasks ->
+            val now = LocalDateTime.now()
+            tasks.any { it.entry.task?.due?.isOver(now) == false }
+        }
+        MyApp.appModule.appPreferences.askedForNotifications.update(true)
+        @SuppressLint("InlinedApi")
+        question.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 }
 
 @Composable
