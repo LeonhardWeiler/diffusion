@@ -30,7 +30,7 @@ class AppModule(val context: Context) {
                 keyStore = sshKeyStore,
                 uiHelper = uiHelper,
                 appScope = appScope,
-                awaitOnline = { networkMonitor.awaitOnline() },
+                awaitOnline = networkMonitor::awaitOnline,
             ),
             appPreferences,
         )

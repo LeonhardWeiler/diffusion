@@ -102,6 +102,18 @@ fun RepoSettingsScreen(
                 }
             )
 
+            if (syncOnOpenAndClose) {
+                val syncOnlyOnWifi by repo.prefs.syncOnlyOnWifi.getAsState()
+                ToggleableSettings(
+                    title = stringResource(R.string.sync_only_on_wifi),
+                    subtitle = stringResource(R.string.sync_only_on_wifi_subtitle),
+                    checked = syncOnlyOnWifi,
+                    onCheckedChange = {
+                        vm.update { repo.prefs.syncOnlyOnWifi.update(it) }
+                    }
+                )
+            }
+
             val expanded = rememberSaveable { mutableStateOf(false) }
 
             DefaultSettingsRow(

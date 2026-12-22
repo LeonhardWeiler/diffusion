@@ -68,7 +68,7 @@ internal class RepoSync(
 
         var pulledFiles = false
 
-        if (hasRemote && !env.awaitOnline()) {
+        if (hasRemote && !env.awaitOnline(!announceErrors && repo.prefs.syncOnlyOnWifi.get())) {
             hasRemote = false
 
             // one that was asked for gets an answer; one that ran by itself

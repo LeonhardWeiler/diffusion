@@ -44,6 +44,7 @@ class RepoSyncTest : GitFixture() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val network = FlakyNetwork()
     private var online = true
+    private var metered = false
 
     private lateinit var repo: RepoSession
     private val storage get() = repo.storageManager
@@ -68,7 +69,7 @@ class RepoSyncTest : GitFixture() {
             keyStore = SshKeyStore(context),
             uiHelper = SilentUi(context),
             appScope = scope,
-            awaitOnline = { online },
+            awaitOnline = { wifiOnly -> online && !(wifiOnly && metered) },
         )
         val url = "flaky://${remote.repository.directory.absolutePath}"
         setRemoteUrl(git, url)
@@ -166,6 +167,22 @@ class RepoSyncTest : GitFixture() {
 
         online = true
         storage.syncWithRemote(announceErrors = false)
+
+        assertEquals("text", readOnTheOtherSide("note.md"))
+    }
+
+    @Test
+    fun onMobileDataOnlyTheCloudButtonSyncs() = syncTest {
+        metered = true
+        repo.prefs.syncOnlyOnWifi.update(true)
+        storage.createNote(note("note.md", "text"))
+
+        storage.syncWithRemote(announceErrors = false)
+
+        assertEquals(0, network.attempts)
+        assertTrue(storage.hasLocalChanges.value)
+
+        storage.syncWithRemote(announceErrors = true)
 
         assertEquals("text", readOnTheOtherSide("note.md"))
     }

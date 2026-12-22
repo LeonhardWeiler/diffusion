@@ -31,6 +31,8 @@
     <string name="git_author_email">Git author email</string>
     <string name="sync_automatically">Sync when opening and closing</string>
     <string name="sync_automatically_subtitle">Commits, pulls and pushes on its own when the app is opened and when it is left. The cloud button does the same at any time.</string>
+    <string name="sync_only_on_wifi">Only on Wi-Fi</string>
+    <string name="sync_only_on_wifi_subtitle">On mobile data or a metered hotspot the notes are only committed. The cloud button still syncs.</string>
     <string name="repositories">Repositories</string>
     <string name="add_repository">Add a repository</string>
     <!-- said under the name of the repository whose notes the app is showing -->
