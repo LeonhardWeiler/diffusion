@@ -120,6 +120,8 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 
 - Every function takes the `Git` it works on; tests run against real temp repositories (`GitFixture`).
 - `GitEnvironment.install(filesDir)` must run before the first JGit call.
+- Opening a repository removes git's `*.lock` files that are older than the app's process: Android can end the app at any time,
+  and a lock that stays blocks every later commit. The app assumes no other program works in the repository while it starts.
 - Ssh only. One `JSch` with the configured key. Host keys pinned on first use in
   `.ssh/pinned_hosts` as `host type sha256hex`; the type is required.
 - The ssh user comes from the remote url, default `git`.

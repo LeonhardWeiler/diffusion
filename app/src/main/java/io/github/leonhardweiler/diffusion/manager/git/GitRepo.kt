@@ -38,7 +38,16 @@ internal fun openRepository(path: File): Git {
         .setMustExist(true)
         .build()
 
+    removeStaleLocks(repo.directory)
     return Git(repo)
+}
+
+/** Nobody releases the lock of a process that was ended, and every commit after that would fail. */
+private fun removeStaleLocks(gitDir: File) {
+    val files = gitDir.listFiles().orEmpty().asSequence() + File(gitDir, "refs").walk()
+
+    files.filter { it.name.endsWith(".lock") && it.isFile && it.lastModified() < GitEnvironment.startedAt }
+        .forEach { Log.w(TAG, "removed a stale ${it.name}: ${it.delete()}") }
 }
 
 internal fun cloneRepository(
