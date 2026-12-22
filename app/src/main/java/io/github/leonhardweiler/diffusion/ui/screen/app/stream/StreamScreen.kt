@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -47,6 +48,7 @@ import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.dueIn
+import io.github.leonhardweiler.diffusion.data.index.wordsIn
 import io.github.leonhardweiler.diffusion.helper.openFileWithAnotherApp
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import io.github.leonhardweiler.diffusion.ui.screen.app.grid.SyncButton
@@ -72,18 +74,43 @@ fun StreamScreen(
     var picking by rememberSaveable { mutableStateOf<Picking?>(null) }
     var onlyTasks by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = onlyTasks || picking != null) {
-        if (picking != null) picking = null else onlyTasks = false
+    val isSearching by vm.isSearching
+
+    BackHandler(enabled = onlyTasks || isSearching || picking != null) {
+        when {
+            picking != null -> picking = null
+            isSearching -> vm.closeSearch()
+            else -> onlyTasks = false
+        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.saveDraft()
     }
 
+    val formats = rememberEntryFormats()
+
     Box {
         Scaffold(
             modifier = if (opened == null) Modifier else Modifier.clearAndSetSemantics { },
-            topBar = { StreamTopBar(vm, onSettingsClick, onBrowseClick) },
+            topBar = {
+                if (isSearching) SearchTopBar(
+                    vm = vm,
+                    formats = formats,
+                    onClose = {
+                        picking = null
+                        vm.closeSearch()
+                    },
+                ) else StreamTopBar(
+                    vm = vm,
+                    onSearchClick = {
+                        picking = null
+                        vm.openSearch()
+                    },
+                    onSettingsClick = onSettingsClick,
+                    onBrowseClick = onBrowseClick,
+                )
+            },
         ) { padding ->
             Column(
                 modifier = Modifier
@@ -93,16 +120,32 @@ fun StreamScreen(
             ) {
                 val streamState = rememberLazyListState()
                 val tasksState = rememberLazyListState()
-                val listState = if (onlyTasks) tasksState else streamState
                 val openTasks by vm.openTasks.collectAsState()
-                val formats = rememberEntryFormats()
                 val scope = rememberCoroutineScope()
 
-                EntryList(
+                val words by remember { derivedStateOf { wordsIn(vm.query.text) } }
+                val filters by vm.filters
+                val isNarrowed = isSearching && (words.isNotEmpty() || filters.isNotEmpty())
+                val results = if (isSearching) vm.results.collectAsState().value else null
+                val resultsState = rememberSaveable(words, filters, saver = LazyListState.Saver) { LazyListState() }
+
+                val listState = when {
+                    isNarrowed -> resultsState
+                    onlyTasks -> tasksState
+                    else -> streamState
+                }
+
+                if (isNarrowed && results?.isDone == true && results.rows.isEmpty()) NothingFound(Modifier.weight(1f))
+                else EntryList(
                     vm = vm,
-                    rows = if (onlyTasks) openTasks else vm.rows.collectAsState().value,
+                    rows = when {
+                        isNarrowed -> results?.rows.orEmpty()
+                        onlyTasks -> openTasks
+                        else -> vm.rows.collectAsState().value
+                    },
                     listState = listState,
                     formats = formats,
+                    words = words,
                     onEntryClick = { entry ->
                         picking = null
                         if (entry.isNote) opened = entry.relativePath
@@ -114,6 +157,12 @@ fun StreamScreen(
                 )
 
                 UndoBar(vm)
+
+                if (isSearching) {
+                    FilterOffers(vm, results, formats)
+                    return@Column
+                }
+
                 TagSuggestions(vm.draft, vm.tags.collectAsState().value)
 
                 if (!onlyTasks) DraftDueOffer(vm, formats)
@@ -156,6 +205,7 @@ fun StreamScreen(
 @Composable
 private fun StreamTopBar(
     vm: StreamViewModel,
+    onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onBrowseClick: () -> Unit,
 ) {
@@ -169,6 +219,12 @@ private fun StreamTopBar(
                 hasLocalChanges = vm.hasLocalChanges.collectAsState().value,
                 onClick = vm::syncWithRemote,
             )
+            IconButton(onClick = onSearchClick) {
+                SimpleIcon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.search),
+                )
+            }
             IconButton(onClick = onBrowseClick) {
                 SimpleIcon(
                     imageVector = Icons.Rounded.Folder,
@@ -219,6 +275,7 @@ private fun EntryList(
     rows: List<StreamRow>,
     listState: LazyListState,
     formats: EntryFormats,
+    words: List<String>,
     onEntryClick: (Entry) -> Unit,
     picking: Picking?,
     onPicking: (Picking?) -> Unit,
@@ -254,6 +311,7 @@ private fun EntryList(
                     EntryRow(
                         entry = row.entry,
                         formats = formats,
+                        words = words,
                         onClick = { onEntryClick(row.entry) },
                         onTag = { onPicking(Picking(path, Picker.Tag)) },
                         onDue = { onPicking(Picking(path, Picker.Due)) },

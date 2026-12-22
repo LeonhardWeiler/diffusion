@@ -10,7 +10,7 @@
     <string name="decrease_text_size">Decrease text size</string>
     <string name="increase_text_size">Increase text size</string>
 
-    <string name="browse_files">Search and files</string>
+    <string name="browse_files">Files</string>
     <string name="send">Send</string>
     <string name="open_large_editor">Open the large editor</string>
     <string name="close">Close</string>
@@ -22,7 +22,7 @@
 
     <string name="tag">Tag</string>
     <string name="change_tag">Change the tag</string>
-    <string name="remove_tag">Remove the tag</string>
+    <string name="remove">Remove</string>
     <string name="new_tag">New tag</string>
     <string name="new_tag_named">New: #%1$s</string>
     <string name="rename_tag">Rename #%1$s</string>
@@ -58,6 +58,21 @@
     <string name="to_do">%1$d to do</string>
     <string name="to_do_first">%1$d to do: %2$s</string>
     <string name="nothing_to_do">Nothing to do</string>
+
+    <string name="search">Search</string>
+    <string name="close_search">Close the search</string>
+    <string name="sign_tag"># Tag</string>
+    <string name="sign_kind">! Kind</string>
+    <string name="sign_date">: Date</string>
+    <string name="kind_photo">Photo</string>
+    <string name="kind_audio">Audio</string>
+    <string name="kind_long">Long</string>
+    <string name="kind_short">Short</string>
+    <string name="kind_open">Open</string>
+    <string name="kind_closed">Closed</string>
+    <string name="last_7_days">Last 7 days</string>
+    <string name="nothing_fits">Nothing fits</string>
+    <string name="nothing_found">Nothing found</string>
 
     <string name="system_theme">System</string>
     <string name="light_theme">Light</string>

@@ -15,15 +15,22 @@ import androidx.lifecycle.viewModelScope
 import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
+import io.github.leonhardweiler.diffusion.data.index.Filter
 import io.github.leonhardweiler.diffusion.data.index.IndexState
+import io.github.leonhardweiler.diffusion.data.index.LIMIT_FILE_SIZE
+import io.github.leonhardweiler.diffusion.data.index.Sign
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.dueIn
 import io.github.leonhardweiler.diffusion.data.index.entryOf
+import io.github.leonhardweiler.diffusion.data.index.filtersFor
 import io.github.leonhardweiler.diffusion.data.index.joined
 import io.github.leonhardweiler.diffusion.data.index.openTasksOf
+import io.github.leonhardweiler.diffusion.data.index.passing
 import io.github.leonhardweiler.diffusion.data.index.rowsOf
+import io.github.leonhardweiler.diffusion.data.index.search
+import io.github.leonhardweiler.diffusion.data.index.signIn
 import io.github.leonhardweiler.diffusion.data.index.splitHead
 import io.github.leonhardweiler.diffusion.data.index.splitTag
 import io.github.leonhardweiler.diffusion.data.index.streamOf
@@ -32,6 +39,8 @@ import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.data.index.tagsOf
 import io.github.leonhardweiler.diffusion.data.index.taskOf
 import io.github.leonhardweiler.diffusion.data.index.withTask
+import io.github.leonhardweiler.diffusion.data.index.withoutSign
+import io.github.leonhardweiler.diffusion.data.index.wordsIn
 import io.github.leonhardweiler.diffusion.data.index.writtenAt
 import io.github.leonhardweiler.diffusion.data.index.writtenIn
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
@@ -46,6 +55,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -53,6 +64,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 private const val TAG = "StreamViewModel"
@@ -62,6 +74,9 @@ private const val HEAD_BYTES = 2_000
 private const val DRAFT_DEBOUNCE_MS = 500L
 
 class Change(@StringRes val text: Int, val tag: String? = null, val revert: suspend () -> Unit)
+
+/** [offered] are the filters that [sign] can become. */
+class Results(val rows: List<StreamRow>, val isDone: Boolean, val sign: Sign?, val offered: List<Filter>)
 
 class StreamViewModel : ViewModel() {
     private val repo = MyApp.appModule.activeRepo
@@ -217,8 +232,12 @@ class StreamViewModel : ViewModel() {
     private val undated = HashMap<String, Written>()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val rows: StateFlow<List<StreamRow>> = repo.noteIndex.state
+    private val entries: StateFlow<List<Entry>> = repo.noteIndex.state
         .flatMapLatest(::entriesOf)
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val rows: StateFlow<List<StreamRow>> = entries
         .map(::rowsOf)
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -233,6 +252,65 @@ class StreamViewModel : ViewModel() {
         .map(::tagsOf)
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val query = TextFieldState()
+
+    private val _isSearching = mutableStateOf(false)
+    val isSearching: State<Boolean> get() = _isSearching
+
+    private val _filters = mutableStateOf(emptyList<Filter>())
+    val filters: State<List<Filter>> get() = _filters
+
+    fun openSearch() {
+        _isSearching.value = true
+    }
+
+    fun closeSearch() {
+        _isSearching.value = false
+        _filters.value = emptyList()
+        query.clearText()
+    }
+
+    /** Takes the place of the sign that is being typed. */
+    fun addFilter(filter: Filter) {
+        _filters.value += filter
+        query.setTextAndPlaceCursorAtEnd(withoutSign(query.text))
+    }
+
+    fun removeFilter(filter: Filter) {
+        _filters.value -= filter
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val holdingWords = snapshotFlow { wordsIn(query.text) }
+        .distinctUntilChanged()
+        .flatMapLatest { words ->
+            val known = HashMap<String, String?>()
+
+            entries.flatMapLatest { search(it, words, known, ::readWhole) }
+        }
+
+    val results: StateFlow<Results?> =
+        combine(holdingWords, snapshotFlow { _filters.value to signIn(query.text)?.first }) { found, (filters, sign) ->
+            val today = LocalDate.now()
+
+            Results(
+                rows = rowsOf(found.entries.passing(filters, today)),
+                isDone = found.isDone,
+                sign = sign,
+                offered = sign?.let { filtersFor(it, found.entries, filters, today) }.orEmpty(),
+            )
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private suspend fun readWhole(entry: Entry): String? = withContext(Dispatchers.IO) {
+        val file = NodeFs.File.fromPath(repo.path, entry.relativePath)
+
+        toResult { if (file.fileSize() > LIMIT_FILE_SIZE) null else splitHead(file.readText()).second.trim() }
+            .onFailure { Log.w(TAG, "could not read ${entry.relativePath}") }
+            .getOrNull()
+    }
 
     private fun entriesOf(state: IndexState) = flow {
         val notes = state.notes.values
@@ -273,7 +351,11 @@ class StreamViewModel : ViewModel() {
                     null
                 }
 
-                header.relativePath to (header.lastModifiedTimeMillis to entryOf(header, written, head))
+                // a character that does not fit is missing at the end
+                val isCut = head != null && head.encodeToByteArray().size > HEAD_BYTES - 4
+                val entry = entryOf(header, written, head).copy(isCut = isCut)
+
+                header.relativePath to (header.lastModifiedTimeMillis to entry)
             }
         }.awaitAll().toMap()
     }

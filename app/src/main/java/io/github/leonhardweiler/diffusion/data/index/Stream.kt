@@ -17,6 +17,7 @@ private val datedName = Regex("""^(\d{4})-(\d{2})-(\d{2})(?: (\d{2})\.(\d{2})\.(
 /** When an entry was first written. [exact] is false if only the day is known. */
 data class Written(val at: LocalDateTime, val exact: Boolean)
 
+/** [isCut] if the file goes on behind [text], [excerpt] is shown instead of it. */
 data class Entry(
     val relativePath: String,
     val written: Written,
@@ -24,6 +25,8 @@ data class Entry(
     val text: String,
     val isNote: Boolean,
     val task: Task? = null,
+    val isCut: Boolean = false,
+    val excerpt: String? = null,
 ) {
     val tag: String? get() = tagOf(relativePath)
     val day: LocalDate get() = written.at.toLocalDate()

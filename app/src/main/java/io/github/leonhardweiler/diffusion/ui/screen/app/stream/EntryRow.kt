@@ -1,5 +1,6 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import android.content.res.Resources
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,11 +33,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,11 +49,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.Due
+import io.github.leonhardweiler.diffusion.data.index.Filter
+import io.github.leonhardweiler.diffusion.data.index.Kind
 import io.github.leonhardweiler.diffusion.data.index.Overdue
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.dueIn
 import io.github.leonhardweiler.diffusion.data.index.overdue
+import io.github.leonhardweiler.diffusion.data.index.placesOf
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -66,6 +72,9 @@ internal class EntryFormats(
     private val time: DateTimeFormatter,
     private val day: DateTimeFormatter,
     private val dayOfAnotherYear: DateTimeFormatter,
+    private val month: DateTimeFormatter,
+    private val monthOfAnotherYear: DateTimeFormatter,
+    private val resources: Resources,
     private val clock: State<LocalDateTime>,
 ) {
     /** Changes every minute. */
@@ -75,27 +84,43 @@ internal class EntryFormats(
 
     fun time(written: Written): String? = if (written.exact) time.format(written.at) else null
 
-    @Composable
     fun day(day: LocalDate): String {
         return when {
-            day == today -> stringResource(R.string.today)
-            day == today.plusDays(1) -> stringResource(R.string.tomorrow)
-            day == today.minusDays(1) -> stringResource(R.string.yesterday)
+            day == today -> resources.getString(R.string.today)
+            day == today.plusDays(1) -> resources.getString(R.string.tomorrow)
+            day == today.minusDays(1) -> resources.getString(R.string.yesterday)
             day.year == today.year -> this.day.format(day)
             else -> dayOfAnotherYear.format(day)
         }
     }
 
-    @Composable
+    fun label(filter: Filter): String = when (filter) {
+        is Filter.Tag -> filter.name
+        is Filter.Is -> resources.getString(
+            when (filter.kind) {
+                Kind.Photo -> R.string.kind_photo
+                Kind.Audio -> R.string.kind_audio
+                Kind.Long -> R.string.kind_long
+                Kind.Short -> R.string.kind_short
+                Kind.Open -> R.string.kind_open
+                Kind.Closed -> R.string.kind_closed
+            }
+        )
+        Filter.Today -> resources.getString(R.string.today)
+        Filter.Yesterday -> resources.getString(R.string.yesterday)
+        Filter.LastWeek -> resources.getString(R.string.last_7_days)
+        is Filter.On -> day(filter.day)
+        is Filter.In -> (if (filter.month.year == today.year) month else monthOfAnotherYear).format(filter.month)
+    }
+
     fun due(due: Due): String =
         listOfNotNull(day(due.day), due.time?.let(time::format)).joinToString(", ")
 
-    @Composable
     fun overdue(late: Overdue): String = when (late) {
-        is Overdue.Days -> pluralStringResource(R.plurals.overdue_for_days, late.count, late.count)
+        is Overdue.Days -> resources.getQuantityString(R.plurals.overdue_for_days, late.count, late.count)
         is Overdue.Hours ->
-            if (late.count == 0) stringResource(R.string.due_now)
-            else pluralStringResource(R.plurals.overdue_for_hours, late.count, late.count)
+            if (late.count == 0) resources.getString(R.string.due_now)
+            else resources.getQuantityString(R.plurals.overdue_for_hours, late.count, late.count)
     }
 }
 
@@ -104,9 +129,10 @@ internal fun rememberEntryFormats(): EntryFormats {
     val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
 
+    val resources = LocalResources.current
     val clock = rememberClock()
 
-    return remember(context, locale) {
+    return remember(context, locale, resources) {
         fun format(skeleton: String) =
             DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
 
@@ -114,6 +140,9 @@ internal fun rememberEntryFormats(): EntryFormats {
             time = format(if (DateFormat.is24HourFormat(context)) "Hm" else "hm"),
             day = format("EEEdMMMM"),
             dayOfAnotherYear = format("EEEdMMMMyyyy"),
+            month = format("LLLL"),
+            monthOfAnotherYear = format("LLLLyyyy"),
+            resources = resources,
             clock = clock,
         )
     }
@@ -147,6 +176,7 @@ internal fun DayHeading(day: LocalDate, formats: EntryFormats) {
 internal fun EntryRow(
     entry: Entry,
     formats: EntryFormats,
+    words: List<String>,
     onClick: () -> Unit,
     onTag: () -> Unit,
     onDue: () -> Unit,
@@ -205,7 +235,7 @@ internal fun EntryRow(
                         if (!entry.isNote) Icon(Icons.Rounded.AttachFile, contentDescription = null)
 
                         Text(
-                            text = title,
+                            text = marked(title, words),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleMedium,
@@ -214,9 +244,10 @@ internal fun EntryRow(
                     }
                 }
 
-                if (entry.text.isNotEmpty()) {
+                val text = entry.excerpt ?: entry.text
+                if (text.isNotEmpty()) {
                     Text(
-                        text = entry.text,
+                        text = marked(text, words),
                         maxLines = if (entry.title == null) MESSAGE_LINES else TITLED_LINES,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyLarge,
@@ -226,6 +257,18 @@ internal fun EntryRow(
                 EntryMeta(formats.time(entry.written), entry.task, entry.tag, formats, onDue)
             }
         }
+    }
+}
+
+@Composable
+private fun marked(text: String, words: List<String>): AnnotatedString {
+    val style = SpanStyle(
+        background = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onPrimary,
+    )
+
+    return remember(text, words, style) {
+        AnnotatedString(text, placesOf(words, text).map { AnnotatedString.Range(style, it.first, it.last + 1) })
     }
 }
 

@@ -86,20 +86,26 @@ internal fun Chip(text: String, background: Color, color: Color, clickLabel: Str
     )
 }
 
+/** In the colour of [tag], if it stands for one. */
 @Composable
-private fun TagButton(tag: String, label: String, isSet: Boolean, onClick: () -> Unit) {
+internal fun TagButton(tag: String?, label: String, isSet: Boolean, onClick: () -> Unit) {
+    val color =
+        if (tag == null) MaterialTheme.colorScheme.onSurface
+        else hue(tag, dark = 0.88f, light = 0.22f)
+
     Row(
         modifier = Modifier
             .clip(ButtonShape)
-            .background(hue(tag, dark = 0.27f, light = 0.82f))
+            .background(
+                if (tag == null) MaterialTheme.colorScheme.surfaceContainerHighest
+                else hue(tag, dark = 0.27f, light = 0.82f)
+            )
             .clickable(onClick = onClick)
             .heightIn(min = 40.dp)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val color = hue(tag, dark = 0.88f, light = 0.22f)
-
         Text(
             text = label,
             maxLines = 1,
@@ -110,7 +116,7 @@ private fun TagButton(tag: String, label: String, isSet: Boolean, onClick: () ->
         if (isSet) SimpleIcon(
             modifier = Modifier.size(16.dp),
             imageVector = Icons.Rounded.Close,
-            contentDescription = stringResource(R.string.remove_tag),
+            contentDescription = stringResource(R.string.remove),
             tint = color,
         )
     }

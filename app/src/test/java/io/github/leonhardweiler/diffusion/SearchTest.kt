@@ -1,0 +1,149 @@
+package io.github.leonhardweiler.diffusion
+
+import io.github.leonhardweiler.diffusion.data.index.Entry
+import io.github.leonhardweiler.diffusion.data.index.Filter
+import io.github.leonhardweiler.diffusion.data.index.Kind
+import io.github.leonhardweiler.diffusion.data.index.Sign
+import io.github.leonhardweiler.diffusion.data.index.Task
+import io.github.leonhardweiler.diffusion.data.index.Written
+import io.github.leonhardweiler.diffusion.data.index.filtersFor
+import io.github.leonhardweiler.diffusion.data.index.passing
+import io.github.leonhardweiler.diffusion.data.index.placesOf
+import io.github.leonhardweiler.diffusion.data.index.search
+import io.github.leonhardweiler.diffusion.data.index.signIn
+import io.github.leonhardweiler.diffusion.data.index.startingWith
+import io.github.leonhardweiler.diffusion.data.index.wordsIn
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class SearchTest {
+    private val today = LocalDate.of(2026, 12, 22)
+
+    private fun entry(
+        path: String,
+        text: String = "",
+        title: String? = null,
+        daysAgo: Long = 0,
+        isNote: Boolean = true,
+        task: Task? = null,
+        isCut: Boolean = false,
+    ) = Entry(path, Written(today.minusDays(daysAgo).atTime(12, 0), exact = true), title, text, isNote, task, isCut)
+
+    private val entries = listOf(
+        entry("schule/a.md", "Referat", task = Task()),
+        entry("b.md", "Milch", daysAgo = 1, task = Task(isDone = true)),
+        entry("schule/c.md", "Kapitel", title = "Protokoll", daysAgo = 6),
+        entry("garten/d.JPG", title = "d.JPG", daysAgo = 7, isNote = false),
+        entry("e.m4a", title = "e.m4a", daysAgo = 30, isNote = false),
+        entry("garten/f.md", "Rasen", daysAgo = 365),
+    )
+
+    private fun names(found: List<Entry>) =
+        found.joinToString("") { it.relativePath.substringAfterLast('/').take(1) }
+
+    @Test
+    fun the_same_sign_widens_and_another_one_narrows() {
+        mapOf(
+            emptyList<Filter>() to "abcdef",
+            listOf(Filter.Tag("schule")) to "ac",
+            listOf(Filter.Tag("schule"), Filter.Tag("garten")) to "acdf",
+            listOf(Filter.Tag("schule"), Filter.Tag("garten"), Filter.Is(Kind.Long)) to "c",
+            listOf(Filter.Is(Kind.Photo), Filter.Is(Kind.Audio)) to "de",
+            listOf(Filter.Is(Kind.Short)) to "abf",
+            listOf(Filter.Is(Kind.Open)) to "a",
+            listOf(Filter.Is(Kind.Closed)) to "b",
+            listOf(Filter.Today) to "a",
+            listOf(Filter.Yesterday) to "b",
+            listOf(Filter.LastWeek) to "abc",
+            listOf(Filter.On(today.minusDays(7))) to "d",
+            listOf(Filter.In(YearMonth.of(2026, 12))) to "abcd",
+        ).forEach { (filters, expected) ->
+            assertEquals(expected, names(entries.passing(filters, today)), "$filters")
+        }
+    }
+
+    @Test
+    fun only_a_sign_at_the_end_is_being_typed() {
+        mapOf(
+            "" to (null to emptyList()),
+            "milch  kaufen " to (null to listOf("milch", "kaufen")),
+            "#" to ((Sign.Tag to "") to emptyList()),
+            "milch !fo" to ((Sign.Kind to "fo") to listOf("milch")),
+            ":24.12" to ((Sign.Date to "24.12") to emptyList()),
+            "um 10:30" to (null to listOf("um", "10:30")),
+            "#schule heft" to (null to listOf("#schule", "heft")),
+        ).forEach { (query, expected) -> assertEquals(expected, signIn(query) to wordsIn(query), query) }
+    }
+
+    @Test
+    fun only_filters_that_leave_something_are_offered() {
+        fun offered(sign: Sign, typed: String, vararg filters: Filter) =
+            filtersFor(sign, entries, filters.toList(), today).startingWith(typed) { filter ->
+                when (filter) {
+                    is Filter.Tag -> filter.name
+                    is Filter.Is -> filter.kind.name
+                    is Filter.In -> filter.month.month.name
+                    else -> filter.toString()
+                }
+            }
+
+        assertEquals(listOf<Filter>(Filter.Tag("schule"), Filter.Tag("garten")), offered(Sign.Tag, ""))
+        assertEquals(listOf<Filter>(Filter.Tag("schule")), offered(Sign.Tag, "SCH"))
+        assertEquals(listOf<Filter>(Filter.Tag("garten")), offered(Sign.Tag, "", Filter.Tag("schule")))
+        assertEquals(listOf<Filter>(Filter.Tag("schule")), offered(Sign.Tag, "", Filter.Is(Kind.Open)))
+        assertEquals(listOf<Filter>(Filter.Is(Kind.Photo)), offered(Sign.Kind, "p"))
+        assertEquals(
+            listOf(Kind.Long, Kind.Short, Kind.Open).map(Filter::Is),
+            offered(Sign.Kind, "", Filter.Tag("schule")),
+        )
+        assertEquals(
+            listOf(Filter.In(YearMonth.of(2026, 12)), Filter.In(YearMonth.of(2025, 12))),
+            offered(Sign.Date, "dec"),
+        )
+
+        val days = listOf(Filter.On(today), Filter.On(today.minusYears(1)))
+        listOf("22.12", "22.12.").forEach { assertEquals(days, offered(Sign.Date, it), it) }
+        assertEquals(listOf(12, 11, 12), offered(Sign.Date, "22.").map { (it as Filter.On).day.monthValue })
+        assertEquals(emptyList(), offered(Sign.Date, "22.1"))
+        assertEquals(days.drop(1), offered(Sign.Date, "22.12", days.first()))
+    }
+
+    @Test
+    fun long_files_are_read_whole_after_the_rest_is_shown() = runTest {
+        val long = entry("long.md", "Anfang", isCut = true)
+        val other = entry("other.md", "Anfang", isCut = true)
+        val short = entry("schule/short.md", "Zirkel kaufen")
+        val whole = mapOf(long to "Anfang" + " x".repeat(200) + " dann der Zirkel im Kasten", other to "Anfang und Ende")
+        val known = mutableMapOf<String, String?>()
+
+        val found = search(listOf(long, short, other), listOf("zirkel"), known, whole::get).toList()
+
+        assertEquals(listOf("s" to false, "ls" to true), found.map { names(it.entries) to it.isDone })
+        assertEquals("…x x x x x x x x x x dann der Zirkel im Kasten", found.last().entries.first().excerpt)
+        assertEquals(null, found.last().entries.last().excerpt)
+
+        val again = search(listOf(long, short, other), listOf("zirkel"), known) { null }.toList()
+        assertEquals(listOf("ls", "s"), again.map { names(it.entries) })
+    }
+
+    @Test
+    fun every_word_has_to_be_there_also_as_title_or_tag() = runTest {
+        suspend fun found(vararg words: String) =
+            names(search(entries, words.toList(), mutableMapOf()) { null }.toList().last().entries)
+
+        assertEquals("c", found("proto", "KAPITEL", "#schule"))
+        assertEquals("", found("proto", "milch"))
+        assertEquals("ac", found("schule"))
+        assertEquals("abcdef", found())
+    }
+
+    @Test
+    fun words_are_found_wherever_they_stand() {
+        assertEquals(listOf(0..1, 5..6, 3..3), placesOf(listOf("ab", "x"), "ABcxdaB"))
+        assertEquals(emptyList(), placesOf(listOf("ab"), ""))
+    }
+}
