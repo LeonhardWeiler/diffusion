@@ -67,7 +67,7 @@ fun StreamScreen(
     onBrowseClick: () -> Unit,
     onEditClick: (relativePath: String) -> Unit,
 ) {
-    val vm: StreamViewModel = viewModel()
+    val vm = viewModel<StreamViewModel>().let { rememberSaveable(it, saver = it.searchSaver) { it } }
     val context = LocalContext.current
 
     var opened by rememberSaveable { mutableStateOf<String?>(null) }

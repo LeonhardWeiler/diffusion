@@ -9,6 +9,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -264,6 +266,17 @@ class StreamViewModel : ViewModel() {
     fun openSearch() {
         _isSearching.value = true
     }
+
+    /** The screen saves the search, because this model ends with the activity. */
+    val searchSaver = listSaver<StreamViewModel, Serializable>(
+        save = { listOf(isSearching.value, query.text.toString()) + filters.value },
+        restore = { saved ->
+            _isSearching.value = saved[0] as Boolean
+            query.setTextAndPlaceCursorAtEnd(saved[1] as String)
+            _filters.value = saved.filterIsInstance<Filter>()
+            this
+        },
+    )
 
     fun closeSearch() {
         _isSearching.value = false

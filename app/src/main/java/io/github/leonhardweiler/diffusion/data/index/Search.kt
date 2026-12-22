@@ -5,6 +5,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import java.io.Serializable
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -15,7 +16,7 @@ enum class Sign(val char: Char) { Tag('#'), Kind('!'), Date(':') }
 
 enum class Kind { Photo, Audio, Long, Short, Open, Closed }
 
-sealed interface Filter {
+sealed interface Filter : Serializable {
     val sign: Sign
 
     data class Tag(val name: String) : Filter {
