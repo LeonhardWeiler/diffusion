@@ -1,9 +1,12 @@
 package io.github.leonhardweiler.diffusion
 
+import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,9 +41,15 @@ class MainActivity : ComponentActivity() {
 
             val theme by vm.prefs.theme.getAsState()
 
-            DiffusionTheme(
-                darkTheme = (theme == Theme.SYSTEM && isSystemInDarkTheme()) || theme == Theme.DARK,
-            ) {
+            val darkTheme =
+                (theme == Theme.SYSTEM && isSystemInDarkTheme()) || theme == Theme.DARK
+
+            LaunchedEffect(darkTheme) {
+                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTheme }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+
+            DiffusionTheme(darkTheme = darkTheme) {
                 // remember, never rememberSaveable: the open repository and the
                 // note index are process state while the backstack survives in
                 // the bundle, so a killed process came back to an empty list
