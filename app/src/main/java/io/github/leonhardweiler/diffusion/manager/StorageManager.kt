@@ -4,16 +4,20 @@ import android.util.Log
 import androidx.annotation.StringRes
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
+import io.github.leonhardweiler.diffusion.data.index.LIMIT_FILE_SIZE
 import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
 import io.github.leonhardweiler.diffusion.helper.getParentPath
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.Result.Companion.failure
 import kotlin.Result.Companion.success
 
@@ -84,6 +88,21 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
 
     private suspend fun readIndex(progressCb: ((Progress) -> Unit)? = null) {
         if (repo.exists) index.rebuild(repoPath, progressCb)
+    }
+
+    /** Read behind the last write, or null after saying why it cannot be opened. */
+    suspend fun openNote(relativePath: String): Note? = withContext(Dispatchers.IO) {
+        lastWrite?.join()
+        index.state.first { it.reads > 0 }
+
+        val file = NodeFs.File.fromPath(repoPath, relativePath)
+
+        if (file.exist() && file.fileSize() > LIMIT_FILE_SIZE) {
+            complain(R.string.error_note_too_large, file.fullName)
+            return@withContext null
+        }
+
+        index.loadNote(relativePath) ?: null.also { complain(R.string.error_note_not_found) }
     }
 
     suspend fun updateNote(note: Note): Result<Unit> = locker.withLock {

@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
 import io.github.leonhardweiler.diffusion.ui.viewmodel.GridViewModel
@@ -51,7 +50,7 @@ internal val topBarHeight = 80.dp
 @Composable
 fun GridScreen(
     onSettingsClick: () -> Unit,
-    onEditClick: (Note) -> Unit,
+    onEditClick: (relativePath: String) -> Unit,
 ) {
     var savedFolder by rememberSaveable { mutableStateOf("") }
     val vm: GridViewModel = viewModel(factory = viewModelFactory { GridViewModel(savedFolder) })
@@ -135,7 +134,7 @@ fun GridScreen(
 private fun GridView(
     vm: GridViewModel,
     nestedScrollConnection: NestedScrollConnection,
-    onEditClick: (Note) -> Unit,
+    onEditClick: (relativePath: String) -> Unit,
     selectedNotes: List<NoteHeader>,
     selectedFolders: List<NoteFolder>,
     topSpacerHeight: Dp,

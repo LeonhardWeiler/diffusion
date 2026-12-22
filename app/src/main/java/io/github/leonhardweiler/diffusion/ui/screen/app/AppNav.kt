@@ -34,14 +34,14 @@ fun AppScreen(
                             )
                         )
                     },
-                    onEditClick = { note ->
-                        backstack.navigate(AppDestination.Edit(note))
+                    onEditClick = { relativePath ->
+                        backstack.navigate(AppDestination.Edit(relativePath))
                     },
                 )
             }
 
             is AppDestination.Edit -> EditScreen(
-                note = it.note,
+                relativePath = it.relativePath,
                 onFinished = {
                     backstack.pop()
                 }

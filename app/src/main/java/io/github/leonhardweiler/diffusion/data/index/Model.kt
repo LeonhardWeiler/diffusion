@@ -1,12 +1,10 @@
 package io.github.leonhardweiler.diffusion.data.index
 
-import android.os.Parcelable
 import io.github.leonhardweiler.diffusion.BuildConfig
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.helper.removeFirstAndLastSlash
 import io.github.leonhardweiler.diffusion.helper.requireNotEndOrStartWithSlash
 import io.github.leonhardweiler.diffusion.ui.model.FileExtension
-import kotlinx.parcelize.Parcelize
 import java.time.Instant
 import kotlin.random.Random
 
@@ -44,7 +42,6 @@ data class NoteFolder(
     }
 }
 
-@Parcelize
 data class Note(
     val relativePath: String,
     val content: String,
@@ -52,7 +49,7 @@ data class Note(
     val id: Int,
     val parentPath: String = relativePath.substringBeforeLast("/", missingDelimiterValue = ""),
     val fileName: String = relativePath.substringAfterLast("/"),
-) : Parcelable {
+) {
     companion object {
         fun new(
             relativePath: String,

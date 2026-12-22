@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.leonhardweiler.diffusion.R
-import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.helper.openFileWithAnotherApp
 import io.github.leonhardweiler.diffusion.ui.component.GetStringDialog
 import io.github.leonhardweiler.diffusion.ui.component.RequestConfirmationDialog
@@ -43,7 +42,7 @@ import java.util.Date
 internal fun NoteListRow(
     gridNote: GridNote,
     vm: GridViewModel,
-    onEditClick: (Note) -> Unit,
+    onEditClick: (relativePath: String) -> Unit,
     selectedNotes: List<NoteHeader>,
     isSelecting: Boolean,
     isSearching: Boolean,
@@ -96,7 +95,7 @@ internal fun NoteListRow(
                 onClick = {
                     when {
                         isSelecting -> vm.selectNote(gridNote.note, add = !selected)
-                        isNote -> vm.openNote(gridNote.note, onEditClick)
+                        isNote -> onEditClick(gridNote.note.relativePath)
                         else -> openFileWithAnotherApp(context, vm.absolutePath(gridNote.note))
                     }
                 }

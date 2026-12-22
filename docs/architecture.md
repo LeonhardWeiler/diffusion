@@ -110,6 +110,8 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   per entry, cleared only once the destination is off the backstack and off screen.
 - The `BackHandler` must be off when there is nothing to pop. The last composed back handler wins.
 - `GridViewModel.gridItems` is built by `ListInput.gridItems()`. A search shows no folder rows.
+- A destination is saved and restored with the activity, so it holds a path, never a note:
+  the content would be old after the first key, and too large for the 1 MB Android allows.
 - Transitions are written out without `SizeTransform`.
 - The start destination is held in `remember`, never `rememberSaveable`. `tryInit` returns
   early when the repository is already open.

@@ -8,7 +8,6 @@ import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.NoteFolder
-import io.github.leonhardweiler.diffusion.data.index.LIMIT_FILE_SIZE
 import io.github.leonhardweiler.diffusion.data.index.foldersIn
 import io.github.leonhardweiler.diffusion.data.index.search
 import io.github.leonhardweiler.diffusion.data.index.sortDatesNow
@@ -202,25 +201,6 @@ class GridViewModel(startFolder: String) : ViewModel() {
         appScope.launch {
             storageManager.deleteNote(note.relativePath)
         }
-    }
-
-    fun openNote(note: NoteHeader, onLoaded: (Note) -> Unit) = viewModelScope.launch {
-        val loaded = withContext(Dispatchers.IO) { index.loadNote(note.relativePath) }
-        if (loaded == null) {
-            uiHelper.makeToast(uiHelper.getString(R.string.error_note_not_found))
-            return@launch
-        }
-
-        val size = withContext(Dispatchers.IO) {
-            runCatching { NodeFs.File.fromPath(repoPath, note.relativePath).fileSize() }
-                .getOrDefault(0L)
-        }
-        if (size > LIMIT_FILE_SIZE) {
-            uiHelper.makeToast(uiHelper.getString(R.string.error_note_too_large, note.fileName))
-            return@launch
-        }
-
-        onLoaded(loaded)
     }
 
     fun absolutePath(note: NoteHeader): String = "$repoPath/${note.relativePath}"
