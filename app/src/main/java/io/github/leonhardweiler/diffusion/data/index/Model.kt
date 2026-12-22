@@ -98,4 +98,6 @@ data class Note(
     }
 
     override fun hashCode(): Int = id
+
+    override fun toString() = relativePath
 }

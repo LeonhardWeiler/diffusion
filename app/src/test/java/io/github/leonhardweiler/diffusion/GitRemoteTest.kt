@@ -8,6 +8,7 @@ import io.github.leonhardweiler.diffusion.manager.git.lastCommit
 import io.github.leonhardweiler.diffusion.manager.git.pull
 import io.github.leonhardweiler.diffusion.manager.git.push
 import io.github.leonhardweiler.diffusion.manager.git.setRemoteUrl
+import io.github.leonhardweiler.diffusion.manager.withoutMessages
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.RepositoryState
@@ -16,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -184,5 +186,16 @@ class GitRemoteTest : GitFixture() {
 
         assertEquals(RepositoryState.SAFE, git.repository.repositoryState)
         assertContains(git.headMessage(), "note.md")
+    }
+
+    @Test
+    fun aFailedPullIsLoggedWithoutTheRemoteUrl() {
+        setRemoteUrl(git, "/missing/secret-notes.git")
+
+        val failure = assertFailsWith<Exception> { pull(git, null, author) }
+
+        assertContains(failure.stackTraceToString(), "secret-notes")
+        assertFalse("secret-notes" in withoutMessages(failure))
+        assertContains(withoutMessages(failure), "NoRemoteRepositoryException")
     }
 }

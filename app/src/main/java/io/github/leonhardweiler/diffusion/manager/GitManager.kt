@@ -56,9 +56,9 @@ class GitManager {
                 val failure = asGitException(e)
 
                 if (failure.type == GitExceptionType.NetworkUnreachable) {
-                    Log.i(TAG, failure.message ?: "no network")
+                    Log.i(TAG, "no network")
                 } else {
-                    Log.e(TAG, failure.message ?: "git call failed", e)
+                    Log.e(TAG, "git call failed: ${withoutMessages(e)}")
                 }
                 failure(failure)
             }
@@ -102,7 +102,7 @@ class GitManager {
         cred: Cred?,
         progressCallback: (Int) -> Boolean
     ): Result<Unit> = safelyAccessGit {
-        Log.d(TAG, "clone repo: $repoPath, $repoUrl, $cred")
+        Log.d(TAG, "clone repo: $repoPath")
 
         if (isRepoInitialized) throw GitException(GitExceptionType.RepoAlreadyInit)
 
@@ -169,7 +169,7 @@ class GitManager {
     }.getOrNull()?.let { GitAuthor(name = it.first, email = it.second) }
 
     suspend fun push(cred: Cred?): Result<Unit> = safelyAccessGit {
-        Log.d(TAG, "push: $cred")
+        Log.d(TAG, "push")
         val git = requireGit()
 
         try {
@@ -181,7 +181,7 @@ class GitManager {
     }
 
     suspend fun pull(cred: Cred?, author: GitAuthor): Result<Unit> = safelyAccessGit {
-        Log.d(TAG, "pull: $cred")
+        Log.d(TAG, "pull")
         val git = requireGit()
 
         try {

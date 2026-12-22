@@ -98,17 +98,17 @@ internal class PinnedHostKeys(private val file: File) : HostKeyRepository {
         pins.firstOrNull { it.host == name && it.type == type }?.let { pinned ->
             if (pinned.fingerprint == fingerprint) return HostKeyRepository.OK
 
-            Log.e(TAG, "the $type host key of $name changed since the last connection")
+            Log.e(TAG, "the $type host key changed since the last connection")
             return HostKeyRepository.CHANGED
         }
 
         if (pins.any { it.host == name && it.type == null && it.fingerprint == fingerprint }) {
-            Log.i(TAG, "carrying an old pin of $name over to $type")
+            Log.i(TAG, "carrying an old pin over to $type")
             pin(name, type, fingerprint)
             return HostKeyRepository.OK
         }
 
-        Log.i(TAG, "pinning the $type host key of $name")
+        Log.i(TAG, "pinning the $type host key")
         pin(name, type, fingerprint)
         return HostKeyRepository.OK
     }
@@ -148,7 +148,7 @@ internal class PinnedHostKeys(private val file: File) : HostKeyRepository {
         runCatching {
             file.parentFile?.mkdirs()
             file.appendText("$host $type $fingerprint\n")
-        }.onFailure { Log.e(TAG, "could not pin the host key of $host", it) }
+        }.onFailure { Log.e(TAG, "could not pin the host key", it) }
     }
 
     private fun hostName(host: String?): String? = host

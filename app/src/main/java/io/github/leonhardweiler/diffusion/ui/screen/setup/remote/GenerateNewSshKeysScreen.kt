@@ -2,7 +2,6 @@ package io.github.leonhardweiler.diffusion.ui.screen.setup.remote
 
 import android.content.ClipData
 import android.content.ClipDescription
-import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -31,8 +30,6 @@ import io.github.leonhardweiler.diffusion.ui.model.Cred
 import io.github.leonhardweiler.diffusion.ui.viewmodel.InitState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private const val TAG = "GenerateNewSshKeysScreen"
 
 private const val KEY_COPIED_LABEL_MS = 2_000L
 
@@ -75,7 +72,6 @@ fun GenerateNewSshKeysScreen(
         if (storedKey == null) {
             LaunchedEffect(true) {
                 val (public, private) = generateSshKeys()
-                Log.d(TAG, public)
                 publicKey.value = public
                 privateKey.value = private
             }

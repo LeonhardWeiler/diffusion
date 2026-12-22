@@ -52,7 +52,7 @@ data class ListItemInfo(
         fun parseSafely(line: String): ListItemInfo? = try {
             parse(line)
         } catch (e: Exception) {
-            Log.d(TAG, "$e")
+            Log.d(TAG, "not readable as a list item")
             null
         }
     }
