@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -74,6 +75,7 @@ import io.github.leonhardweiler.diffusion.data.index.Ref
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
+import io.github.leonhardweiler.diffusion.data.index.fileTitle
 import io.github.leonhardweiler.diffusion.data.index.overdue
 import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.data.index.taskFrom
@@ -207,6 +209,7 @@ internal fun EntryRow(
     onDue: () -> Unit,
     onTask: (Task?) -> Unit,
     onGoTo: (fileName: String) -> Unit,
+    onFile: (Entry) -> Unit,
     onLinked: () -> Unit,
     glow: () -> Float,
 ) {
@@ -288,6 +291,8 @@ internal fun EntryRow(
                     )
                 }
 
+                entry.files.forEach { FileChip(fileTitle(it.fileName), words = words) { onFile(it) } }
+
                 EntryMeta(message, formats.time(entry.written), entry.task, entry.tag, formats, onDue, onLinked)
             }
         }
@@ -342,6 +347,56 @@ private fun marked(
     }
 }
 
+/** Without [name] while the file is still on its way. */
+@Composable
+internal fun FileChip(
+    name: String?,
+    modifier: Modifier = Modifier,
+    words: List<String> = emptyList(),
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+        Text(
+            text = marked(name ?: stringResource(R.string.loading), words),
+            maxLines = 1,
+            overflow = TextOverflow.MiddleEllipsis,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+internal fun FileBar(
+    name: String?,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { FileChip(name, onClick = onClick) }
+        RemoveButton(onRemove)
+    }
+}
+
+@Composable
+private fun RemoveButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        SimpleIcon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = stringResource(R.string.remove),
+        )
+    }
+}
+
 @Composable
 internal fun Quote(of: Entry, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
@@ -367,12 +422,7 @@ internal fun Quote(of: Entry, modifier: Modifier = Modifier, onClick: () -> Unit
 internal fun QuoteBar(of: Entry, onClick: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Quote(of, Modifier.weight(1f), onClick)
-        IconButton(onClick = onRemove) {
-            SimpleIcon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.remove),
-            )
-        }
+        RemoveButton(onRemove)
     }
 }
 

@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Folder
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
@@ -65,6 +69,7 @@ import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import io.github.leonhardweiler.diffusion.ui.screen.app.grid.SyncButton
 import io.github.leonhardweiler.diffusion.ui.viewmodel.StreamViewModel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import java.io.Serializable
 import kotlin.random.Random
@@ -99,6 +104,8 @@ private val PositionSaver = listSaver<LazyListState, Long>(
 
 private const val GLOW_MS = 1_500
 private val NoGlow = { 0f }
+
+private val ATTACHED_HEIGHT = 168.dp
 
 @Composable
 fun StreamScreen(
@@ -167,6 +174,25 @@ fun StreamScreen(
         }
     }
 
+    var wantsFocus by remember { mutableStateOf(false) }
+    val shared by MyApp.appModule.shared.collectAsState()
+    val isDraftLoaded by vm.isDraftLoaded
+
+    LaunchedEffect(shared, isDraftLoaded) {
+        if (!isDraftLoaded) return@LaunchedEffect
+        val taken = MyApp.appModule.shared.getAndUpdate { null } ?: return@LaunchedEffect
+
+        opened = null
+        onlyTasks = false
+        places = emptyList()
+        leaveSelection()
+        vm.closeSearch()
+        vm.take(taken)
+        wantsFocus = true
+    }
+
+    fun openFile(file: Entry) = openFileWithAnotherApp(context, vm.absolutePath(file))
+
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.saveDraft()
     }
@@ -216,7 +242,6 @@ fun StreamScreen(
                 val placeState = rememberSaveable(places, saver = PositionSaver) { LazyListState() }
                 val glow = rememberArrival(places, allRows, placeState)
                 val scope = rememberCoroutineScope()
-                var wantsFocus by remember { mutableStateOf(false) }
 
                 val words by remember { derivedStateOf { wordsIn(vm.query.text) } }
                 val filters by vm.filters
@@ -247,7 +272,7 @@ fun StreamScreen(
                     onEntryClick = { entry ->
                         picking = null
                         if (entry.isNote) opened = entry.relativePath
-                        else openFileWithAnotherApp(context, vm.absolutePath(entry))
+                        else openFile(entry)
                     },
                     picking = picking,
                     onPicking = { new -> picking = new.takeIf { it != picking } },
@@ -266,6 +291,7 @@ fun StreamScreen(
                         wantsFocus = true
                     },
                     onGoTo = { show(Place.At(it)) },
+                    onFile = ::openFile,
                     onLinked = { show(Place.LinkedTo(it.fileName)) },
                     glowing = (place as? Place.At)?.fileName,
                     glow = { glow.value },
@@ -317,7 +343,8 @@ fun StreamScreen(
                             leaveSelection()
                             scope.launch {
                                 val (notes, files) = shared.partition { it.isNote }
-                                shareWithAnotherApp(context, vm.textOf(notes), files.map(vm::absolutePath))
+                                val all = files + notes.flatMap { it.files }
+                                shareWithAnotherApp(context, vm.textOf(notes), all.map(vm::absolutePath))
                             }
                         },
                         onDelete = { delete(selection) },
@@ -355,11 +382,19 @@ fun StreamScreen(
                     )
                 }
 
+                val attached by vm.attachments.files.collectAsState()
+                if (attached.isNotEmpty()) Column(
+                    Modifier.heightIn(max = ATTACHED_HEIGHT).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)
+                ) {
+                    attached.forEach { file -> FileBar(file.name, onRemove = { vm.attachments.remove(file) }) }
+                }
+
                 val linkedTo = (place as? Place.LinkedTo)?.fileName
 
                 MessageInput(
                     draft = vm.draft,
                     entries = entries,
+                    attached = attached,
                     placeholder = when {
                         linkedTo != null -> R.string.write_to_it
                         isInTasks -> R.string.new_task
@@ -395,6 +430,7 @@ fun StreamScreen(
                     onEditClick(path)
                 },
                 onGoTo = { show(Place.At(it)) },
+                onFile = ::openFile,
                 onLinked = { show(Place.LinkedTo(it)) },
             )
         }
@@ -532,6 +568,7 @@ private fun EntryList(
     onDelete: (Entry) -> Unit,
     onReply: (Entry) -> Unit,
     onGoTo: (fileName: String) -> Unit,
+    onFile: (Entry) -> Unit,
     onLinked: (Entry) -> Unit,
     glowing: String?,
     glow: () -> Float,
@@ -581,6 +618,7 @@ private fun EntryList(
                                     vm.startTask(path, row.entry.task, task)
                                 },
                                 onGoTo = onGoTo,
+                                onFile = onFile,
                                 onLinked = { onLinked(row.entry) },
                                 glow = if (row.entry.fileName == glowing) glow else NoGlow,
                             )

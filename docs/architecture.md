@@ -91,6 +91,15 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Undated files appear only once git said when they came, so nothing jumps.
 - The half-written message lives in `.git/diffusion-draft`, so it is neither synced nor backed up.
   A sent text stays in it until its file is written: an interruption can leave a message twice, never lose it.
+- Files that go with a message are named in its head, `files: a.jpg, b.pdf`, and lie next to it under the same second.
+  Without a text each file is an entry of its own, and so is a file nobody names any more. A new tag and deleting take the files along.
+- What is attached to the draft lies in `.git/diffusion-attached`. The folder is the state, so attachments outlive the process.
+  Sending moves the files out first and writes the text last: interrupted halfway, they are entries of their own
+  and the text is still in the draft. A copy that did not finish is never attached.
+- Whatever is shared into the app goes into the draft and is never sent by itself. Shared uris are read with the rights of the app,
+  so only `content:` uris of other apps are taken; otherwise an app could have our private files copied into the repository.
+- An attachment may have 100 MB. GitHub refuses larger files, and then no note could be pushed any more.
+- `MainActivity` is `singleTask`: 2 activities would write the same draft.
 - Merging writes the texts into the oldest entry, points the links of all other entries at it and removes the rest last.
   Interrupted halfway, a text is there twice, never missing. The result is a task if one of them was open, with the earliest due date.
 - What the stream deletes goes to `.git/diffusion-bin` by rename and stays there until the next deletion or merge.

@@ -1,5 +1,6 @@
 package io.github.leonhardweiler.diffusion
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
@@ -13,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.leonhardweiler.diffusion.helper.plus
+import io.github.leonhardweiler.diffusion.helper.sharedIn
 import io.github.leonhardweiler.diffusion.ui.navigation.NavHost
 import io.github.leonhardweiler.diffusion.ui.navigation.rememberBackstack
 import io.github.leonhardweiler.diffusion.ui.destination.Destination
@@ -24,6 +27,7 @@ import io.github.leonhardweiler.diffusion.ui.theme.DiffusionTheme
 import io.github.leonhardweiler.diffusion.ui.utils.crossFade
 import io.github.leonhardweiler.diffusion.ui.theme.Theme
 import io.github.leonhardweiler.diffusion.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -35,6 +39,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Log.d(TAG, "onCreate")
+
+        val isReplayed = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !isReplayed) takeShared(intent)
 
         setContent {
             val vm: MainViewModel = viewModel()
@@ -131,6 +138,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeShared(intent)
+    }
+
+    private fun takeShared(intent: Intent) {
+        val new = sharedIn(intent) ?: return
+        MyApp.appModule.shared.update { it + new }
     }
 
     override fun onStop() {

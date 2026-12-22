@@ -41,13 +41,14 @@ sealed interface Filter : Serializable {
 private val photos = setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp", "svg")
 private val recordings = setOf("m4a", "mp3", "ogg", "oga", "opus", "wav", "flac", "aac", "amr")
 
-private val Entry.extension get() = relativePath.substringAfterLast('.', "").lowercase()
+private fun Entry.hasFileOf(extensions: Set<String>) =
+    (files + this).any { it.relativePath.substringAfterLast('.', "").lowercase() in extensions }
 
 private fun Entry.matches(filter: Filter, today: LocalDate): Boolean = when (filter) {
     is Filter.Tag -> tag == filter.name
     is Filter.Is -> when (filter.kind) {
-        Kind.Photo -> extension in photos
-        Kind.Audio -> extension in recordings
+        Kind.Photo -> hasFileOf(photos)
+        Kind.Audio -> hasFileOf(recordings)
         Kind.Long -> isNote && title != null
         Kind.Short -> isNote && title == null
         Kind.Open -> task?.isDone == false
@@ -141,6 +142,7 @@ private fun Entry.excerptOf(text: String, words: List<String>): String? {
 internal fun Entry.holds(words: List<String>, text: String): Boolean = words.all { word ->
     text.contains(word, ignoreCase = true) ||
         title?.contains(word, ignoreCase = true) == true ||
+        files.any { fileTitle(it.fileName).contains(word, ignoreCase = true) } ||
         tag?.let { "#$it".contains(word, ignoreCase = true) } == true
 }
 

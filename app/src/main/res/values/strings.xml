@@ -49,6 +49,7 @@
     <string name="show_linked">Show what is linked</string>
     <string name="go_to_entry">Go to the entry</string>
     <string name="link_removed">Link removed</string>
+    <string name="file_detached">File detached</string>
     <string name="write_to_it">Write to it</string>
 
     <string name="new_task">New task</string>
@@ -152,6 +153,9 @@
     <string name="error_too_large_together">Together they are too large for 1 note</string>
     <string name="error_no_app_for_file">No app on this device can open %1$s</string>
     <string name="error_no_app_for_link">No app on this device can open a link</string>
+    <string name="error_attach">Can\'t attach %1$s: %2$s</string>
+    <string name="error_attachment_too_large">%1$s is larger than 100 MB and can\'t be attached</string>
+    <string name="a_file">a file</string>
     <string name="error_open_externally">Can\'t hand %1$s to another app</string>
     <string name="error_delete_file">Can\'t delete file %1$s: %2$s</string>
     <string name="error_create_folder">Can\'t create folder: %1$s</string>

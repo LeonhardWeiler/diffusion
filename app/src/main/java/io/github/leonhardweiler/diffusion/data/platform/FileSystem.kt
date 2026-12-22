@@ -6,6 +6,7 @@ import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.helper.removeFirstAndLastSlash
 import io.github.leonhardweiler.diffusion.ui.model.FileExtension
 import io.github.leonhardweiler.diffusion.utils.toResult
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Files
@@ -42,6 +43,8 @@ import kotlin.io.path.readText
 import kotlin.io.path.setLastModifiedTime
 
 private const val TAG = "FileSystem"
+
+private const val COPY_BYTES = 64 * 1024
 
 sealed class NodeFs(
     open val path: String,
@@ -94,6 +97,25 @@ sealed class NodeFs(
             }
             if (pathFs.isExecutable()) temp.pathFs.toFile().setExecutable(true)
             Files.move(temp.pathFs, pathFs, ATOMIC_MOVE, REPLACE_EXISTING)
+        }
+
+        /** All of [input], or null once [goesOn] says no to the size so far. */
+        fun writeFrom(input: InputStream, goesOn: (size: Long) -> Boolean): Result<Unit?> = toResult {
+            pathFs.createParentDirectories()
+            FileChannel.open(pathFs, CREATE, WRITE, TRUNCATE_EXISTING).use { channel ->
+                val buffer = ByteArray(COPY_BYTES)
+                var size = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    size += read
+                    if (!goesOn(size)) return@toResult null
+
+                    val bytes = ByteBuffer.wrap(buffer, 0, read)
+                    while (bytes.hasRemaining()) channel.write(bytes)
+                }
+                channel.force(true)
+            }
         }
 
         fun setLastModifiedTime(timeMillis: Long): Result<Unit> =

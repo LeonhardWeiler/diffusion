@@ -32,7 +32,10 @@ fun merged(parts: List<Pair<Entry, String>>, named: (fileName: String) -> Entry?
         else -> tasks.first()
     }
 
-    return withReply(withTask(texts.filter { it.isNotEmpty() }.joinToString("\n\n"), task), reply)
+    return withFiles(
+        withReply(withTask(texts.filter { it.isNotEmpty() }.joinToString("\n\n"), task), reply),
+        parts.flatMap { (_, file) -> filesOf(file) }.distinct(),
+    )
 }
 
 /** [text] with its reply and its links leading to the new file name of what they led to. */

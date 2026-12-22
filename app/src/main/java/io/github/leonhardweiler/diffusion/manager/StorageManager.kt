@@ -9,10 +9,13 @@ import io.github.leonhardweiler.diffusion.data.index.LIMIT_FILE_SIZE
 import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
+import io.github.leonhardweiler.diffusion.data.index.freeName
+import io.github.leonhardweiler.diffusion.data.index.generateUid
 import io.github.leonhardweiler.diffusion.data.index.merged
-import io.github.leonhardweiler.diffusion.data.index.messageName
+import io.github.leonhardweiler.diffusion.data.index.nameAt
 import io.github.leonhardweiler.diffusion.data.index.repointed
 import io.github.leonhardweiler.diffusion.data.index.tagged
+import io.github.leonhardweiler.diffusion.data.index.withFiles
 import io.github.leonhardweiler.diffusion.helper.getParentPath
 import io.github.leonhardweiler.diffusion.manager.git.mergeTexts
 import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
@@ -207,15 +210,53 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
         }
     }
 
-    /** Returns the path of the new file. */
-    suspend fun createMessage(text: String, at: LocalDateTime, tag: String?): Result<String> = locker.withLock {
-        val name = messageName(at) { NodeFs.File.fromPath(repoPath, tagged(it, tag)).exist() }
-        val path = tagged(name, tag)
+    /**
+     * With [attached], names of [Attachments]. They are moved out first, so the text never names one that is not there.
+     * Without a text each of them is an entry of its own. Returns the path of the message.
+     */
+    suspend fun createMessage(
+        text: String,
+        at: LocalDateTime,
+        tag: String?,
+        attached: List<String> = emptyList(),
+    ): Result<String> = locker.withLock {
+        fun free(name: String) =
+            tagged(freeName(name) { NodeFs.File.fromPath(repoPath, tagged(it, tag)).exist() }, tag)
 
         update {
-            createFolderOf(path).onFailure { return@update failure(it) }
-            writeNote(Note.new(relativePath = path, content = text)).map { path }
+            val moves = mutableMapOf<String, String>()
+
+            fun undo(cause: Throwable): Result<String> {
+                moves.forEach { (from, to) -> moveFile(to, from) }
+                return failure(cause)
+            }
+
+            attached.forEach { name ->
+                val from = "$ATTACHED/$name"
+                val to = free(nameAt(at, name))
+                if (!moveFile(from, to)) return@update undo(Exception("could not move an attachment"))
+                moves[from] = to
+            }
+
+            val path = if (text.isEmpty() && moves.isNotEmpty()) moves.values.last() else {
+                val path = free(nameAt(at))
+                val names = moves.values.map { it.substringAfterLast("/") }
+
+                createFolderOf(path).onFailure { return@update undo(it) }
+                writeNote(Note.new(relativePath = path, content = withFiles(text, names)))
+                    .onFailure { return@update undo(it) }
+                path
+            }
+
+            index.putHeaders(moves.values.map(::headerOf))
+            success(path)
         }
+    }
+
+    private fun headerOf(relativePath: String): NoteHeader {
+        val file = NodeFs.File.fromPath(repoPath, relativePath)
+
+        return NoteHeader(relativePath, file.lastModifiedTime().toMillis(), generateUid(), file.fullName)
     }
 
     /** From the old path to the new one. Returns the moves that were made. */
