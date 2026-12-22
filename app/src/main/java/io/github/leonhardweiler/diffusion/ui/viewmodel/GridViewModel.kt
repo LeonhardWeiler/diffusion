@@ -40,7 +40,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class GridViewModel : ViewModel() {
+class GridViewModel(startFolder: String) : ViewModel() {
     companion object {
         private const val TAG = "GridViewModel"
     }
@@ -69,7 +69,7 @@ class GridViewModel : ViewModel() {
         }
     }
 
-    private val _currentNoteFolderRelativePath = MutableStateFlow("")
+    private val _currentNoteFolderRelativePath = MutableStateFlow(startFolder)
     val currentNoteFolderRelativePath: StateFlow<String>
         get() = _currentNoteFolderRelativePath.asStateFlow()
 

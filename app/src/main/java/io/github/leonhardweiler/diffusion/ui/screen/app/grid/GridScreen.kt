@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,6 +41,7 @@ import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
 import io.github.leonhardweiler.diffusion.ui.viewmodel.GridViewModel
+import io.github.leonhardweiler.diffusion.ui.viewmodel.viewModelFactory
 import io.github.leonhardweiler.diffusion.helper.getParentPath
 import kotlinx.coroutines.flow.drop
 
@@ -51,12 +53,15 @@ fun GridScreen(
     onSettingsClick: () -> Unit,
     onEditClick: (Note) -> Unit,
 ) {
-    val vm: GridViewModel = viewModel()
+    var savedFolder by rememberSaveable { mutableStateOf("") }
+    val vm: GridViewModel = viewModel(factory = viewModelFactory { GridViewModel(savedFolder) })
 
     val selectedNotes by vm.selectedNotes.collectAsState()
     val selectedFolders by vm.selectedFolders.collectAsState()
     val selectionSize by vm.selectionSize.collectAsState()
     val currentFolderPath by vm.currentNoteFolderRelativePath.collectAsState()
+
+    LaunchedEffect(currentFolderPath) { savedFolder = currentFolderPath }
 
     if (selectionSize > 0) {
         BackHandler {
