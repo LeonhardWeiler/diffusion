@@ -20,10 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -54,18 +52,16 @@ private val MaxTableColumnWidth = 280.dp
 @Composable
 fun MarkDownContent(
     vm: MarkDownVM,
-    textFocusRequester: FocusRequester,
     isReadOnlyModeActive: Boolean,
-    textContent: TextFieldValue,
     readScrollState: LazyListState,
     writeScrollState: ScrollState,
 ) {
     var readText by remember {
-        mutableStateOf(if (isReadOnlyModeActive) textContent.text else "")
+        mutableStateOf(if (isReadOnlyModeActive) vm.content.text.toString() else "")
     }
 
     LaunchedEffect(isReadOnlyModeActive) {
-        if (isReadOnlyModeActive) readText = textContent.text
+        if (isReadOnlyModeActive) readText = vm.content.text.toString()
     }
 
     val markdownState = rememberMarkdownState(readText)
@@ -127,8 +123,6 @@ fun MarkDownContent(
     } else {
         GenericTextField(
             vm = vm,
-            textFocusRequester = textFocusRequester,
-            textContent = textContent,
             scrollState = writeScrollState,
         )
     }

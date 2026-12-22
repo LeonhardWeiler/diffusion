@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,8 +87,6 @@ private fun Editor(
 
     val readScrollState = rememberLazyListState()
     val writeScrollState = rememberScrollState()
-
-    val textFocusRequester = remember { FocusRequester() }
 
     val hasReadingMode = vm is MarkDownVM
 
@@ -159,15 +156,11 @@ private fun Editor(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            val textContent = vm.content.value
-
             when (vm) {
                 is MarkDownVM -> {
                     MarkDownContent(
                         vm = vm,
-                        textFocusRequester = textFocusRequester,
                         isReadOnlyModeActive = isReadOnlyModeActive,
-                        textContent = textContent,
                         readScrollState = readScrollState,
                         writeScrollState = writeScrollState,
                     )
@@ -176,9 +169,6 @@ private fun Editor(
                 else -> {
                     GenericTextField(
                         vm = vm,
-                        textFocusRequester = textFocusRequester,
-                        isReadOnlyModeActive = isReadOnlyModeActive,
-                        textContent = textContent,
                         scrollState = writeScrollState,
                     )
                 }

@@ -1,21 +1,24 @@
 package io.github.leonhardweiler.diffusion.ui.viewmodel.edit
 
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.ui.viewmodel.viewModelFactory
 
-private const val TAG = "MarkDownVM"
+class MarkDownVM(note: Note) : TextVM(note) {
+    override val inputTransformation = InputTransformation {
+        if (!selection.collapsed) return@InputTransformation
 
-class MarkDownVM(previousNote: Note) : TextVM(previousNote) {
-    override fun onValueChange(v: TextFieldValue) {
-        val newValue = markdownSmartEditor(content.value, v)
-        super.onValueChange(newValue)
+        val edit = markdownSmartEdit(originalText, asCharSequence(), selection.start)
+            ?: return@InputTransformation
+
+        replace(edit.start, edit.end, edit.text)
+        placeCursorBeforeCharAt(edit.start + edit.text.length)
     }
 
     fun toggleCheckBox(nodeStart: Int, nodeEnd: Int) {
-        val text = content.value.text
+        val text = content.text
 
         val open = text.indexOf('[', nodeStart)
         if (open == -1 || open >= nodeEnd) return
@@ -24,10 +27,9 @@ class MarkDownVM(previousNote: Note) : TextVM(previousNote) {
         if (close == -1 || close > nodeEnd) return
 
         val checked = text.substring(open + 1, close).trim().equals("x", ignoreCase = true)
-        val toggled = text.substring(0, open + 1) + (if (checked) " " else "x") + text.substring(close)
 
-        super.onValueChange(content.value.copy(text = toggled))
-        save()
+        content.edit { replace(open + 1, close, if (checked) " " else "x") }
+        saveNow()
     }
 }
 

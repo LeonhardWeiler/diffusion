@@ -1,12 +1,16 @@
 package io.github.leonhardweiler.diffusion
 
-import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.markdownSmartEditor
+import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.markdownSmartEdit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class MarkdownSmartEditorTest {
     private fun check(before: String, after: String, expected: String) {
-        assertEquals(expected, show(markdownSmartEditor(edit(before), edit(after))), after)
+        val text = after.replace("|", "")
+        val edit = markdownSmartEdit(before.replace("|", ""), text, after.indexOf('|'))
+        val shown = edit?.let { text.replaceRange(it.start, it.end, "${it.text}|") } ?: after
+
+        assertEquals(expected, shown, after)
     }
 
     @Test
@@ -59,7 +63,4 @@ class MarkdownSmartEditorTest {
 
     @Test
     fun noChange() = check("abc|", "abc|", "abc|")
-
-    @Test
-    fun selection() = check("abc|", "[abc]", "[abc]")
 }
