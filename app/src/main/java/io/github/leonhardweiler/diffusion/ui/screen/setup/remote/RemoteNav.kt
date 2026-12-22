@@ -3,6 +3,10 @@ package io.github.leonhardweiler.diffusion.ui.screen.setup.remote
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import io.github.leonhardweiler.diffusion.ui.navigation.NavHost
 import io.github.leonhardweiler.diffusion.ui.navigation.rememberBackstack
 import io.github.leonhardweiler.diffusion.manager.git.generateSshKeys
@@ -52,6 +56,9 @@ fun RemoteScreen(
     val initState = vm.initState.collectAsState().value
     val storedSshKeys = vm.storedSshKeys.collectAsState().value
 
+    // outlives the steps below: the host may already know this key
+    var newKey by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+
     NavHost(
         backstack = backstack,
         onBack = onBackClick,
@@ -77,6 +84,7 @@ fun RemoteScreen(
                     )
                 },
                 onGenerate = {
+                    if (newKey == null) newKey = generateSshKeys()
                     backstack.navigate(
                         GenerateNewKeys(
                             url = remoteDestination.url
@@ -97,11 +105,13 @@ fun RemoteScreen(
                 cloneState = initState,
                 remoteUrl = remoteDestination.url,
                 alreadyOnDevice = alreadyOnDevice,
-                generateSshKeys = ::generateSshKeys,
+                key = when (val id = remoteDestination.storedKeyId) {
+                    null -> newKey?.let { (public, private) -> Cred.Ssh(public, private, null) }
+                    else -> storedSshKeys.firstOrNull { it.id == id }?.cred()
+                },
+                isStored = remoteDestination.storedKeyId != null,
+                onRegenerate = { newKey = generateSshKeys() },
                 cloneWith = { cred -> clone(remoteDestination.url, cred) },
-                storedKey = remoteDestination.storedKeyId
-                    ?.let { id -> storedSshKeys.firstOrNull { it.id == id } }
-                    ?.cred(),
             )
 
             is RemoteDestination.LoadKeysFromDevice -> LoadKeysFromDeviceScreen(

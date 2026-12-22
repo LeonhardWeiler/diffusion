@@ -22,7 +22,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.ui.component.AppPage
-import io.github.leonhardweiler.diffusion.helper.SshKeyValidation
 import io.github.leonhardweiler.diffusion.ui.component.SetupButton
 import io.github.leonhardweiler.diffusion.ui.component.SetupLine
 import io.github.leonhardweiler.diffusion.ui.component.SetupPage
@@ -39,9 +38,10 @@ fun GenerateNewSshKeysScreen(
     cloneState: InitState,
     remoteUrl: String,
     alreadyOnDevice: Boolean,
-    generateSshKeys: () -> Pair<String, String>,
+    key: Cred.Ssh?,
+    isStored: Boolean,
+    onRegenerate: () -> Unit,
     cloneWith: (Cred) -> Unit,
-    storedKey: Cred.Ssh? = null,
 ) {
     AppPage(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -51,10 +51,9 @@ fun GenerateNewSshKeysScreen(
     ) {
         val scope = rememberCoroutineScope()
 
-        val publicKey = rememberSaveable { mutableStateOf(storedKey?.publicKey.orEmpty()) }
-        val privateKey = rememberSaveable { mutableStateOf(storedKey?.privateKey.orEmpty()) }
+        val publicKey = key?.publicKey.orEmpty()
 
-        val keyCopied = rememberSaveable { mutableStateOf(storedKey != null) }
+        val keyCopied = rememberSaveable { mutableStateOf(isStored) }
 
         val justCopied = remember { mutableStateOf(false) }
 
@@ -67,22 +66,12 @@ fun GenerateNewSshKeysScreen(
             justCopied.value = false
         }
 
-        fun generateKey() {
-            val (public, private) = generateSshKeys()
-            publicKey.value = public
-            privateKey.value = private
-        }
-
-        if (storedKey == null) {
-            LaunchedEffect(true) { generateKey() }
-        }
-
         val clipboard = LocalClipboard.current
 
         fun copyKey() {
             val data = ClipData(
                 ClipDescription("public ssh key", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN)),
-                ClipData.Item(publicKey.value)
+                ClipData.Item(publicKey)
             )
 
             scope.launch {
@@ -92,12 +81,9 @@ fun GenerateNewSshKeysScreen(
             }
         }
 
-        val canStart = keyCopied.value &&
-                SshKeyValidation.isKeyPair(publicKey.value, privateKey.value)
-
         SetupPage(
             title = stringResource(
-                if (storedKey == null) {
+                if (!isStored) {
                     R.string.ssh_keys_setup_title
                 } else {
                     R.string.ssh_keys_stored_title
@@ -106,17 +92,17 @@ fun GenerateNewSshKeysScreen(
         ) {
             SetupLine(
                 text = "1. " + stringResource(
-                    if (storedKey == null) R.string.copy_the_key else R.string.add_key_if_missing
+                    if (!isStored) R.string.copy_the_key else R.string.add_key_if_missing
                 )
             ) {
-                KeyBox(publicKey = publicKey.value)
+                KeyBox(publicKey = publicKey)
                 CopyKeyButton(justCopied = justCopied, onCopy = ::copyKey)
 
-                if (storedKey == null) {
+                if (!isStored) {
                     SetupButton(
                         text = stringResource(R.string.regenerate_key),
                         onClick = {
-                            generateKey()
+                            onRegenerate()
                             keyCopied.value = false
                             justCopied.value = false
                             copyCount.intValue = 0
@@ -127,18 +113,18 @@ fun GenerateNewSshKeysScreen(
                 }
             }
 
-            if (storedKey == null) {
+            if (!isStored) {
                 SetupLine(text = "2. " + stringResource(R.string.paste_deploy_key_no_provider)) {
                     OpenRepositoryButton(remoteUrl = remoteUrl)
                 }
             }
 
             SetupLine(
-                text = (if (storedKey == null) "3. " else "2. ") + stringResource(
+                text = (if (!isStored) "3. " else "2. ") + stringResource(
                     if (alreadyOnDevice) R.string.try_syncing else R.string.try_cloning
                 )
             ) {
-                if (storedKey == null) {
+                if (!isStored) {
                     Text(
                         modifier = Modifier.padding(bottom = 8.dp),
                         text = stringResource(R.string.copy_key_first),
@@ -149,16 +135,8 @@ fun GenerateNewSshKeysScreen(
 
                 StartButton(
                     alreadyOnDevice = alreadyOnDevice,
-                    enabled = canStart,
-                    onClick = {
-                        cloneWith(
-                            Cred.Ssh(
-                                publicKey = publicKey.value,
-                                privateKey = privateKey.value,
-                                passphrase = storedKey?.passphrase
-                            )
-                        )
-                    },
+                    enabled = keyCopied.value && key != null,
+                    onClick = { key?.let(cloneWith) },
                 )
             }
         }
@@ -173,7 +151,13 @@ private fun GenerateNewSshKeysScreenPreview() {
         cloneState = InitState.Idle,
         remoteUrl = "git@github.com:LeonhardWeiler/diffusion.git",
         alreadyOnDevice = false,
-        generateSshKeys = { "aaaaaaaaaaaabbbbbbbbbbbbb" to "aaaaaaaaaaaabbbbbbbbbbbbb" },
+        key = Cred.Ssh(
+            publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample",
+            privateKey = "",
+            passphrase = null,
+        ),
+        isStored = false,
+        onRegenerate = {},
         cloneWith = {},
     )
 }
@@ -186,12 +170,13 @@ private fun StoredSshKeyScreenPreview() {
         cloneState = InitState.Idle,
         remoteUrl = "git@github.com:LeonhardWeiler/diffusion.git",
         alreadyOnDevice = true,
-        generateSshKeys = { "" to "" },
-        cloneWith = {},
-        storedKey = Cred.Ssh(
+        key = Cred.Ssh(
             publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample",
-            privateKey = "-----BEGIN OPENSSH PRIVATE KEY-----",
+            privateKey = "",
             passphrase = null,
         ),
+        isStored = true,
+        onRegenerate = {},
+        cloneWith = {},
     )
 }
