@@ -108,6 +108,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   must not reach the parser.
 - The column scrolls, not the field. `Modifier.caretIntoView` swallows all `bringIntoView`
   requests; `caretRectOf` computes the caret. The field is a `BasicTextField`.
+  A field that scrolls itself types no faster: Compose draws every line either way.
 - Reading/writing mode is remembered per note (`AppPreferences.opensInReadingMode`).
 - Tables are laid out by `WideTable` in `MarkDown.kt`, not by the markdown library.
 

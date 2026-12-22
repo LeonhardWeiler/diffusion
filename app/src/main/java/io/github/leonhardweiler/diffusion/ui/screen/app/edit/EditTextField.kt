@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -27,6 +28,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
 import kotlinx.coroutines.flow.filterNotNull
+
+// Android copies the whole text for every line it draws if the text is long and pure ASCII
+private val NonAsciiEnd = OutputTransformation { append("\u200B") }
 
 @Composable
 fun GenericTextField(
@@ -48,7 +52,7 @@ fun GenericTextField(
 
         fun caretRect() = caretRectOf(
             // the text changes one layout pass before its layout does
-            layout?.takeIf { it.layoutInput.text.length == vm.content.text.length },
+            layout?.takeIf { it.layoutInput.text.length == vm.content.text.length + 1 },
             vm.content.selection,
             textTop,
         )
@@ -84,6 +88,7 @@ fun GenericTextField(
                     .padding(TextFieldDefaults.contentPaddingWithoutLabel()),
                 state = vm.content,
                 inputTransformation = vm.inputTransformation,
+                outputTransformation = NonAsciiEnd,
                 onTextLayout = { getResult -> layout = getResult() },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = MaterialTheme.colorScheme.onBackground
