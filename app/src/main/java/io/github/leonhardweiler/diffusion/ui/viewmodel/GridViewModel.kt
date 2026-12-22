@@ -31,9 +31,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -165,8 +166,7 @@ class GridViewModel(startFolder: String) : ViewModel() {
 
         val state = index.state.value
 
-        _selectedNotes.value =
-            withContext(Dispatchers.IO) { state.search(folderPath, currentQuery) }
+        _selectedNotes.value = state.search(folderPath, currentQuery).last()
 
         _selectedFolders.value =
             if (currentQuery.isEmpty()) {
@@ -284,7 +284,7 @@ class GridViewModel(startFolder: String) : ViewModel() {
             _sortDates,
             ::ListInput,
         )
-            .mapLatest { it.gridItems() }
+            .flatMapLatest { it.gridItems() }
             .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 }

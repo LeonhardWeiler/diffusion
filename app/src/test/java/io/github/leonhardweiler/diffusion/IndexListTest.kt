@@ -1,7 +1,13 @@
 package io.github.leonhardweiler.diffusion
 
 import io.github.leonhardweiler.diffusion.data.index.NoteFolder
+import io.github.leonhardweiler.diffusion.data.index.NoteIndex
 import io.github.leonhardweiler.diffusion.data.index.foldersIn
+import io.github.leonhardweiler.diffusion.data.index.search
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -88,5 +94,37 @@ class IndexListTest : IndexFixture() {
             1,
             index.state.value.foldersIn("").first { it.noteFolder.relativePath == "work" }.noteCount
         )
+    }
+
+    @Test
+    fun a_search_shows_names_at_once_and_only_adds_texts_below_them() {
+        val root = Files.createTempDirectory("search").toFile()
+
+        try {
+            fun write(name: String, text: String, date: Long) =
+                File(root, name).apply { writeText(text) }.setLastModified(date)
+
+            write("alpha.md", "nothing", date = 1_000L)
+            write("newest.md", "has Alpha in it", date = 900_000L)
+            repeat(200) { write("other$it.md", "nothing", date = 500_000L) }
+            write("oldest.md", "alpha", date = 2_000L)
+
+            val index = NoteIndex()
+            val shown = runBlocking {
+                index.rebuild(root.path)
+                index.state.value.search("", "alpha").toList()
+            }.map { notes -> notes.map { it.relativePath } }
+
+            assertEquals(
+                listOf(
+                    listOf("alpha.md"),
+                    listOf("alpha.md", "newest.md"),
+                    listOf("alpha.md", "newest.md", "oldest.md"),
+                ),
+                shown
+            )
+        } finally {
+            root.deleteRecursively()
+        }
     }
 }
