@@ -12,5 +12,5 @@ class RepoEnvironment(
     val keyStore: SshKeyStore,
     val uiHelper: UiHelper,
     val appScope: CoroutineScope,
-    val awaitOnline: suspend () -> Boolean,
+    val awaitOnline: suspend (wifiOnly: Boolean) -> Boolean,
 )

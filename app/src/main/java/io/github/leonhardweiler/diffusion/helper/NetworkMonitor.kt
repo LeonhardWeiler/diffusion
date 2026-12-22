@@ -22,7 +22,11 @@ class NetworkMonitor(context: Context) {
                 && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    suspend fun awaitOnline(timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS): Boolean {
+    /** Mobile data and a metered hotspot are not waited out: the sync holds the lock every note write needs. */
+    suspend fun awaitOnline(wifiOnly: Boolean): Boolean =
+        awaitOnline() && (!wifiOnly || connectivity?.isActiveNetworkMetered != true)
+
+    private suspend fun awaitOnline(timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS): Boolean {
         if (isOnline()) return true
 
         val manager = connectivity ?: return true

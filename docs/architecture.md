@@ -59,6 +59,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Automatic sync on open and `MainActivity.onStop` (`syncAllQuietly`): skips uninitialised repos,
   joins `StorageManager.lastWrite` first (every note write goes through `startWrite`),
   waits for a validated network, retries a `NetworkUnreachable` pull once, and stays quiet on failure.
+  With `syncOnlyOnWifi` it treats a metered network as offline; the cloud button ignores that setting.
 - `refreshLocalChanges()` runs before `SyncState.Ok` is emitted.
 - `push` throws for every `RemoteRefUpdate` that is not `OK` or `UP_TO_DATE`.
 - An empty repository is valid: no assumed `main`, no assumed commit.
