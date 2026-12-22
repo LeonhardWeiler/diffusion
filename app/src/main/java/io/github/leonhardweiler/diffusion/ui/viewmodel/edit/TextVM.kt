@@ -98,6 +98,27 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
         }
     }
 
+    /** [move] returns the new paths of what it moved. What is typed meanwhile goes to the new one. */
+    fun moveWith(move: suspend () -> Map<String, String>, onMoved: (relativePath: String) -> Unit) {
+        storageManager.startWrite {
+            withContext(Dispatchers.Main) {
+                saving.withLock {
+                    save()
+
+                    move()[openedNote.relativePath]?.let { path ->
+                        openedNote = Note(
+                            relativePath = path,
+                            content = openedNote.content,
+                            lastModifiedTimeMillis = openedNote.lastModifiedTimeMillis,
+                            id = openedNote.id,
+                        )
+                        onMoved(path)
+                    }
+                }
+            }
+        }
+    }
+
     private suspend fun save() {
         val text = content.text.toString()
         val restored = text == openedNote.content

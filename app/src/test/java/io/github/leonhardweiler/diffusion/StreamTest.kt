@@ -6,7 +6,9 @@ import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.entryOf
 import io.github.leonhardweiler.diffusion.data.index.messageName
 import io.github.leonhardweiler.diffusion.data.index.rowsOf
+import io.github.leonhardweiler.diffusion.data.index.splitTag
 import io.github.leonhardweiler.diffusion.data.index.streamOf
+import io.github.leonhardweiler.diffusion.data.index.tagNamed
 import io.github.leonhardweiler.diffusion.data.index.writtenIn
 import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
 import kotlinx.coroutines.test.runTest
@@ -127,5 +129,34 @@ class StreamTest {
             ),
             rowsOf(entries),
         )
+    }
+
+    @Test
+    fun the_first_tag_is_taken_out_of_the_text() {
+        val tags = listOf("schule", "Haus Garten", "Haus", "haushalt")
+
+        mapOf(
+            "milk #einkauf" to ("milk" to "einkauf"),
+            "#Schule learn" to ("learn" to "schule"),
+            "read #schule tomorrow #Haus" to ("read tomorrow #Haus" to "schule"),
+            "hedge #haus garten soon" to ("hedge soon" to "Haus Garten"),
+            "washing #haushalt" to ("washing" to "haushalt"),
+            "one\n#schule\ntwo" to ("one\n\ntwo" to "schule"),
+            "#schule" to ("#schule" to null),
+            "issue #12, then #bug" to ("issue #12, then" to "bug"),
+            "# Heading" to ("# Heading" to null),
+            "https://a.b/#part" to ("https://a.b/#part" to null),
+        ).forEach { (text, parts) -> assertEquals(parts, splitTag(text, tags), text) }
+    }
+
+    @Test
+    fun a_typed_name_becomes_a_folder_that_git_and_android_can_hold() {
+        mapOf(
+            "#Neue Idee" to "neue-idee",
+            "../weg" to "weg",
+            "SCHULE" to "schule",
+            " 12 " to null,
+            "" to null,
+        ).forEach { (typed, tag) -> assertEquals(tag, tagNamed(typed, listOf("schule")), typed) }
     }
 }

@@ -60,10 +60,16 @@ private const val DIM = 0.6f
 internal fun ReadingCard(
     relativePath: String,
     vm: StreamViewModel,
+    onMoved: (relativePath: String) -> Unit,
     onClose: () -> Unit,
     onExpand: () -> Unit,
 ) {
-    BackHandler(onBack = onClose)
+    var isPicking by rememberSaveable { mutableStateOf(false) }
+
+    // a new tag moves the file, and the text stays open
+    val openedAt = remember { relativePath }
+
+    BackHandler { if (isPicking) isPicking = false else onClose() }
 
     Box(
         modifier = Modifier
@@ -75,7 +81,7 @@ internal fun ReadingCard(
         contentAlignment = Alignment.BottomCenter,
     ) {
         CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
-            val textVM = textViewModel(relativePath, onMissing = onClose)
+            val textVM = textViewModel(openedAt, onMissing = onClose)
                 ?: return@CompositionLocalProvider
 
             Surface(
@@ -87,8 +93,24 @@ internal fun ReadingCard(
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Column {
-                    CardBar(relativePath, vm, onClose, onExpand)
-                    CardText(textVM, Modifier.weight(1f, fill = false))
+                    CardBar(relativePath, vm, onTagClick = { isPicking = !isPicking }, onClose, onExpand)
+
+                    if (isPicking) {
+                        fun move(moves: Map<String, String>) {
+                            isPicking = false
+                            textVM.moveWith({ vm.retag(moves) }, onMoved)
+                        }
+
+                        TagPicker(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            current = tagOf(relativePath),
+                            tags = vm.tags.collectAsState().value,
+                            onPick = { move(vm.retagging(relativePath, it)) },
+                            onRename = { tag, newTag -> move(vm.renaming(tag, newTag)) },
+                        )
+                    }
+
+                    CardText(textVM, hasFocus = !isPicking, Modifier.weight(1f, fill = false))
                 }
             }
         }
@@ -99,6 +121,7 @@ internal fun ReadingCard(
 private fun CardBar(
     relativePath: String,
     vm: StreamViewModel,
+    onTagClick: () -> Unit,
     onClose: () -> Unit,
     onExpand: () -> Unit,
 ) {
@@ -119,7 +142,7 @@ private fun CardBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.weight(1f)) {
-            EntryMeta(tagOf(relativePath), date)
+            EntryMeta(tagOf(relativePath), date, onTagClick)
         }
 
         IconButton(onClick = onExpand) {
@@ -138,7 +161,7 @@ private fun CardBar(
 }
 
 @Composable
-private fun CardText(vm: TextVM, modifier: Modifier = Modifier) {
+private fun CardText(vm: TextVM, hasFocus: Boolean, modifier: Modifier = Modifier) {
     // null until the text was tapped: it is read first, with the keyboard already open
     var caret by rememberSaveable { mutableStateOf<Int?>(null) }
     val focusRequester = remember { FocusRequester() }
@@ -147,9 +170,12 @@ private fun CardText(vm: TextVM, modifier: Modifier = Modifier) {
         vm.saveNow()
     }
 
+    LaunchedEffect(hasFocus) {
+        if (hasFocus) focusRequester.requestFocus()
+    }
+
     LaunchedEffect(vm) {
         caret?.let { vm.content.edit { selection = TextRange(it.coerceAtMost(length)) } }
-        focusRequester.requestFocus()
 
         snapshotFlow { vm.content.selection }.drop(1).collect { caret = it.end }
     }

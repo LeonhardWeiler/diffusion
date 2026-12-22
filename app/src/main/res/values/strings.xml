@@ -19,6 +19,17 @@
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
 
+    <string name="tag">Tag</string>
+    <string name="change_tag">Change the tag</string>
+    <string name="remove_tag">Remove the tag</string>
+    <string name="new_tag">New tag</string>
+    <string name="new_tag_named">New: #%1$s</string>
+    <string name="rename_tag">Rename #%1$s</string>
+    <string name="new_name_of_tag">New name, or a tag to merge with</string>
+    <string name="tagged_with">Now in #%1$s</string>
+    <string name="tag_removed">Tag removed</string>
+    <string name="undo">Undo</string>
+
     <string name="system_theme">System</string>
     <string name="light_theme">Light</string>
     <string name="dark_theme">Dark</string>

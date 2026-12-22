@@ -123,6 +123,14 @@ class NoteIndex {
         )
     }
 
+    fun moveNotes(moves: Map<String, String>) = update { state ->
+        state.copy(
+            notes = state.notes - moves.keys + moves.mapNotNull { (from, to) ->
+                state.notes[from]?.let { to to it.at(to) }
+            }
+        )
+    }
+
     fun putFolder(noteFolder: NoteFolder) = update { state ->
         state.copy(folders = state.folders + (noteFolder.relativePath to noteFolder))
     }
