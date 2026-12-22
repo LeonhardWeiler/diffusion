@@ -135,9 +135,23 @@ class RepoSyncTest : GitFixture() {
     fun messagesOfTheSameSecondGetAFileEach() = syncTest {
         val at = LocalDateTime.of(2026, 12, 22, 9, 5, 7)
 
-        val paths = listOf("one", "two").map { storage.createMessage(it, at).getOrThrow() }
+        val paths = listOf("one", "two").map { storage.createMessage(it, at, tag = "home").getOrThrow() }
 
         assertEquals(listOf("one", "two"), paths.map { storage.openNote(it)?.content })
+    }
+
+    @Test
+    fun aTagThatIsMergedNeverReplacesAnotherNote() = syncTest {
+        git.write("old/a.md", "a")
+        git.write("old/b.md", "b")
+        git.write("new/b.md", "another b")
+        storage.rebuildIndex()
+
+        val made = storage.moveNotes(mapOf("old/a.md" to "new/a.md", "old/b.md" to "new/b.md"))
+
+        assertEquals(mapOf("old/a.md" to "new/a.md"), made)
+        assertEquals(setOf("new/a.md", "old/b.md", "new/b.md"), repo.noteIndex.state.value.notes.keys)
+        assertEquals(listOf("a", "b", "another b"), listOf("new/a.md", "old/b.md", "new/b.md").map { git.read(it) })
     }
 
     @Test

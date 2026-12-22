@@ -9,6 +9,7 @@ import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
 import io.github.leonhardweiler.diffusion.data.index.messageName
+import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.helper.getParentPath
 import io.github.leonhardweiler.diffusion.manager.git.mergeTexts
 import io.github.leonhardweiler.diffusion.utils.toResult
@@ -169,10 +170,40 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
     }
 
     /** Returns the path of the new file. */
-    suspend fun createMessage(text: String, at: LocalDateTime): Result<String> = locker.withLock {
-        val name = messageName(at) { NodeFs.File.fromPath(repoPath, it).exist() }
+    suspend fun createMessage(text: String, at: LocalDateTime, tag: String?): Result<String> = locker.withLock {
+        val name = messageName(at) { NodeFs.File.fromPath(repoPath, tagged(it, tag)).exist() }
+        val path = tagged(name, tag)
 
-        update { writeNote(Note.new(relativePath = name, content = text)).map { name } }
+        update {
+            createFolderOf(path).onFailure { return@update failure(it) }
+            writeNote(Note.new(relativePath = path, content = text)).map { path }
+        }
+    }
+
+    /** From the old path to the new one. Returns the moves that were made. */
+    suspend fun moveNotes(moves: Map<String, String>): Map<String, String> = locker.withLock {
+        val made = moves.filter { (from, to) ->
+            val target = NodeFs.File.fromPath(repoPath, to)
+
+            if (target.exist()) complain(R.string.error_file_already_exist, to).isSuccess
+            else createFolderOf(to).isSuccess &&
+                    NodeFs.File.fromPath(repoPath, from).moveTo(target.path)
+                        .orComplain(R.string.error_write_file).isSuccess
+        }
+
+        index.moveNotes(made)
+        if (made.isNotEmpty()) refreshLocalChanges()
+        made
+    }
+
+    private fun createFolderOf(relativePath: String): Result<Unit> {
+        val path = getParentPath(relativePath)
+        if (path in index.state.value.folders) return success(Unit)
+
+        val folder = NoteFolder.new(relativePath = path)
+        return folder.toFolderFs(repoPath).create()
+            .orComplain(R.string.error_create_folder)
+            .onSuccess { index.putFolder(folder) }
     }
 
     private fun writeNote(note: Note): Result<Unit> {

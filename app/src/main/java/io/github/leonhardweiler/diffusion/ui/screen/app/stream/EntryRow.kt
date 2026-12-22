@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +25,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,53 +90,63 @@ internal fun DayHeading(day: LocalDate, formats: EntryFormats) {
 }
 
 @Composable
-internal fun EntryRow(entry: Entry, formats: EntryFormats, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(EntryShape)
-            .background(entryColor(entry.tag))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        entry.title?.let { title ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (!entry.isNote) Icon(Icons.Rounded.AttachFile, contentDescription = null)
+internal fun EntryRow(entry: Entry, formats: EntryFormats, onClick: () -> Unit, onTag: () -> Unit) {
+    val changeTag = stringResource(R.string.change_tag)
 
+    Swipeable(
+        icon = Icons.Rounded.Tag,
+        onSwiped = onTag,
+        modifier = Modifier
+            .padding(bottom = 8.dp)
+            .semantics {
+                customActions = listOf(CustomAccessibilityAction(changeTag) { onTag(); true })
+            },
+    ) { swiped ->
+        Column(
+            modifier = swiped
+                .fillMaxWidth()
+                .clip(EntryShape)
+                .background(entryColor(entry.tag))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            entry.title?.let { title ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!entry.isNote) Icon(Icons.Rounded.AttachFile, contentDescription = null)
+
+                    Text(
+                        text = title,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            if (entry.text.isNotEmpty()) {
                 Text(
-                    text = title,
-                    maxLines = 2,
+                    text = entry.text,
+                    maxLines = if (entry.title == null) MESSAGE_LINES else TITLED_LINES,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodyLarge,
                 )
             }
-        }
 
-        if (entry.text.isNotEmpty()) {
-            Text(
-                text = entry.text,
-                maxLines = if (entry.title == null) MESSAGE_LINES else TITLED_LINES,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            EntryMeta(entry.tag, formats.time(entry.written))
         }
-
-        EntryMeta(entry.tag, formats.time(entry.written))
     }
 }
 
 @Composable
-internal fun EntryMeta(tag: String?, written: String?, modifier: Modifier = Modifier) {
-    if (tag == null && written == null) return
+internal fun EntryMeta(tag: String?, written: String?, onTagClick: (() -> Unit)? = null) {
+    if (tag == null && written == null && onTagClick == null) return
 
     Row(
-        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -144,18 +158,7 @@ internal fun EntryMeta(tag: String?, written: String?, modifier: Modifier = Modi
             )
         }
 
-        tag?.let {
-            Text(
-                modifier = Modifier
-                    .background(hue(it, dark = 0.27f, light = 0.82f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                text = "#$it",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge,
-                color = hue(it, dark = 0.88f, light = 0.22f),
-            )
-        }
+        if (tag != null || onTagClick != null) TagChip(tag, onTagClick)
     }
 }
 
@@ -165,7 +168,7 @@ internal fun entryColor(tag: String?): Color =
     else hue(tag, dark = 0.15f, light = 0.92f)
 
 @Composable
-private fun hue(tag: String, dark: Float, light: Float): Color {
+internal fun hue(tag: String, dark: Float, light: Float): Color {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     // neighbouring hashes get hues that are far apart

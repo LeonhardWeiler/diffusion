@@ -28,9 +28,59 @@ data class Entry(
     val day: LocalDate get() = written.at.toLocalDate()
 }
 
-/** The only place that knows where the tag of an entry is kept. */
+// The tag of an entry is its folder. Only these 2 know that.
 fun tagOf(relativePath: String): String? =
     relativePath.substringBeforeLast("/", missingDelimiterValue = "").ifEmpty { null }
+
+fun tagged(relativePath: String, tag: String?): String =
+    listOfNotNull(tag, relativePath.substringAfterLast("/")).joinToString("/")
+
+private const val TAG_CHARACTERS = """[\p{L}\d_-]"""
+
+private val noTagCharacters = Regex("""[^\p{L}\d_-]""")
+private val tagStart = Regex("""(?<!\S)#(?=$TAG_CHARACTERS)""")
+private val tagWord = Regex("""$TAG_CHARACTERS+""")
+private val tagAtCursor = Regex("""(?<!\S)#($TAG_CHARACTERS*)$""")
+
+/** The one of [tags] that is meant by [typed], else a new one, or null if it names none. */
+fun tagNamed(typed: String, tags: List<String>): String? {
+    val name = typed.trim().removePrefix("#")
+
+    return tags.find { it.equals(name, ignoreCase = true) }
+        ?: name.lowercase().replace(Regex("""\s+"""), "-").replace(noTagCharacters, "")
+            .takeIf { it.any(Char::isLetter) }
+}
+
+/** The text without its first tag, and that tag. A text that is nothing but a tag stays a text. */
+fun splitTag(text: String, tags: List<String>): Pair<String, String?> {
+    for (hash in tagStart.findAll(text)) {
+        val from = hash.range.last + 1
+
+        val known = tags
+            .filter { text.startsWith(it, from, ignoreCase = true) }
+            .filter { tagWord.matchAt(text, from + it.length) == null }
+            .maxByOrNull { it.length }
+        val typed = known ?: tagWord.matchAt(text, from)?.value ?: continue
+        val tag = tagNamed(typed, tags) ?: continue
+
+        val before = text.take(hash.range.first).trimEnd(' ')
+        val after = text.drop(from + typed.length).trimStart(' ')
+        val isInLine = before.isNotEmpty() && !before.endsWith('\n') && after.isNotEmpty() && !after.startsWith('\n')
+        val rest = (before + (if (isInLine) " " else "") + after).trim()
+
+        return if (rest.isEmpty()) text to null else rest to tag
+    }
+
+    return text to null
+}
+
+/** What was typed behind a `#` so far, or null if the cursor is not in a tag. */
+fun tagBeingTyped(textToCursor: String): String? =
+    tagAtCursor.find(textToCursor)?.groupValues?.get(1)
+
+/** The tags of [rows], the one used last first. */
+fun tagsOf(rows: List<StreamRow>): List<String> =
+    rows.mapNotNull { (it as? StreamRow.Message)?.entry?.tag }.distinct()
 
 fun messageName(now: LocalDateTime, isTaken: (String) -> Boolean): String {
     val name = nameFormat.format(now)
