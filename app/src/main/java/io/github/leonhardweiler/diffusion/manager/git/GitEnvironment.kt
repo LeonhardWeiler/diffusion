@@ -8,6 +8,9 @@ import java.io.File
 
 /** JGit looks for /etc/gitconfig and a git executable, and Android has neither. */
 object GitEnvironment {
+    /** Before the first git call of this process. */
+    val startedAt = System.currentTimeMillis()
+
     @Volatile
     private var home: File? = null
 

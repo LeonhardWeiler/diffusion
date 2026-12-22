@@ -137,4 +137,22 @@ class GitHistoryTest : GitFixture() {
 
         return at
     }
+
+    @Test
+    fun onlyLocksOfAnEndedProcessAreRemoved() {
+        git.write("a.md", "a")
+        commitAll(git, author, "first")
+        git.write("b.md", "b")
+        val gitDir = git.repository.directory
+        val stale = listOf("index.lock", "HEAD.lock", "refs/heads/main.lock").map { File(gitDir, it) }
+        stale.forEach { it.createNewFile() }
+        stale.forEach { it.setLastModified(1_000) }
+        val held = File(gitDir, "config.lock").apply { createNewFile() }
+        held.setLastModified(System.currentTimeMillis() + 60_000)
+
+        openRepository(git.repository.workTree).use { commitAll(it, author, "second") }
+
+        assertEquals(2, git.log().call().count())
+        assertTrue(held.exists())
+    }
 }
