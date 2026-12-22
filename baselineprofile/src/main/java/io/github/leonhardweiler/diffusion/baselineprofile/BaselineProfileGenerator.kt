@@ -21,6 +21,7 @@ private const val IDLE_MS = 2_000L
 private const val OPEN_MS = 5_000L
 
 private const val VIEW = "View the note"
+private val expandButton = By.desc("Open the large editor")
 private val modeButton = By.desc(Pattern.compile("$VIEW|Edit the note"))
 
 @RunWith(AndroidJUnit4::class)
@@ -48,25 +49,25 @@ class BaselineProfileGenerator {
     private fun UiDevice.scrollTheList() {
         val list = findObject(By.scrollable(true)) ?: return
 
-        // a swipe that starts on the search bar scrolls nothing
+        // a swipe that starts on the title bar scrolls nothing
         list.setGestureMargins(displayWidth / 5, displayHeight / 4, displayWidth / 5, displayHeight / 5)
         repeat(2) {
-            list.fling(Direction.DOWN)
+            list.fling(Direction.UP)
             waitForIdle(IDLE_MS)
         }
         repeat(3) {
-            list.fling(Direction.UP)
+            list.fling(Direction.DOWN)
             waitForIdle(IDLE_MS)
         }
     }
 
     private fun UiDevice.openANote() {
-        // folders come first, and in a folder the way back up
-        val opened = (1..2).any {
-            click(displayWidth / 2, displayHeight / 3)
-            wait(Until.hasObject(modeButton), OPEN_MS)
-        }
-        check(opened) { "no note opened" }
+        click(displayWidth / 2, displayHeight / 3)
+        check(wait(Until.hasObject(expandButton), OPEN_MS)) { "no card opened" }
+        waitForIdle(IDLE_MS)
+
+        findObject(expandButton).click()
+        check(wait(Until.hasObject(modeButton), OPEN_MS)) { "no note opened" }
     }
 
     private fun UiDevice.readAndWrite() {

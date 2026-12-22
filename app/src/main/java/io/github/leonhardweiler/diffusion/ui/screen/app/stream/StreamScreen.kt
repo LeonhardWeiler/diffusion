@@ -158,7 +158,9 @@ private fun EntryList(
 
     // the list holds on to the row it shows, so a new one would arrive out of sight
     SideEffect {
-        if (!listState.canScrollBackward) listState.requestScrollToItem(0)
+        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+            listState.requestScrollToItem(0)
+        }
     }
 
     LazyColumn(
