@@ -46,8 +46,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import io.github.leonhardweiler.diffusion.R
+import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
+import io.github.leonhardweiler.diffusion.data.index.messageNamed
 import io.github.leonhardweiler.diffusion.data.index.newDueIn
 import io.github.leonhardweiler.diffusion.data.index.tagOf
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
@@ -66,6 +68,8 @@ internal fun ReadingCard(
     onMoved: (relativePath: String) -> Unit,
     onClose: () -> Unit,
     onExpand: () -> Unit,
+    onGoTo: (Entry) -> Unit,
+    onLinked: (fileName: String) -> Unit,
 ) {
     var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
 
@@ -97,6 +101,10 @@ internal fun ReadingCard(
             ) {
                 val formats = rememberEntryFormats()
                 val task = textVM.task.value
+                val rows by vm.rows.collectAsState()
+                val message = remember(rows, relativePath) {
+                    rows.messageNamed(relativePath.substringAfterLast("/"))
+                }
 
                 fun setTask(new: Task?) {
                     picker = null
@@ -107,14 +115,27 @@ internal fun ReadingCard(
                 Column {
                     CardBar(
                         relativePath = relativePath,
-                        vm = vm,
+                        message = message,
                         formats = formats,
                         task = task,
                         onTask = ::setTask,
                         onPicker = { new -> picker = new.takeIf { it != picker } },
                         onClose = onClose,
                         onExpand = onExpand,
+                        onLinked = { message?.let { onLinked(it.entry.fileName) } },
                     )
+
+                    message?.repliesTo?.let { target ->
+                        QuoteBar(
+                            of = target,
+                            modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+                            onClick = { onGoTo(target) },
+                            onRemove = {
+                                textVM.removeReply()
+                                vm.replyRemoved(relativePath, before = target.fileName)
+                            },
+                        )
+                    }
 
                     when (picker) {
                         Picker.Tag -> {
@@ -162,22 +183,16 @@ internal fun ReadingCard(
 @Composable
 private fun CardBar(
     relativePath: String,
-    vm: StreamViewModel,
+    message: StreamRow.Message?,
     formats: EntryFormats,
     task: Task?,
     onTask: (Task?) -> Unit,
     onPicker: (Picker) -> Unit,
     onClose: () -> Unit,
     onExpand: () -> Unit,
+    onLinked: () -> Unit,
 ) {
-    val rows by vm.rows.collectAsState()
-
-    val written = remember(rows, relativePath) {
-        rows.firstNotNullOfOrNull { row ->
-            (row as? StreamRow.Message)?.entry?.takeIf { it.relativePath == relativePath }?.written
-        }
-    }
-    val date = written?.let {
+    val date = message?.entry?.written?.let {
         listOfNotNull(formats.day(it.at.toLocalDate()), formats.time(it)).joinToString(", ")
     }
 
@@ -189,11 +204,13 @@ private fun CardBar(
 
         Box(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
             EntryMeta(
+                message = message,
                 written = date,
                 task = task,
                 tag = tagOf(relativePath),
                 formats = formats,
                 onDueClick = { onPicker(Picker.Due) },
+                onLinkedClick = onLinked,
                 onTagClick = { onPicker(Picker.Tag) },
             )
         }

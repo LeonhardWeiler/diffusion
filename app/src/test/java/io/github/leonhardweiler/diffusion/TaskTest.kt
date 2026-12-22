@@ -11,8 +11,10 @@ import io.github.leonhardweiler.diffusion.data.index.joined
 import io.github.leonhardweiler.diffusion.data.index.newDueIn
 import io.github.leonhardweiler.diffusion.data.index.openTasksOf
 import io.github.leonhardweiler.diffusion.data.index.overdue
+import io.github.leonhardweiler.diffusion.data.index.replyOf
 import io.github.leonhardweiler.diffusion.data.index.splitHead
 import io.github.leonhardweiler.diffusion.data.index.taskOf
+import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.withTask
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -39,8 +41,15 @@ class TaskTest {
                 assertEquals(task, taskOf(written), written)
                 assertEquals(task.copy(due = null), taskOf(withTask(written, task.copy(due = null))), written)
                 assertEquals(text, withTask(written, null))
+
+                val reply = withReply(written, "2026-12-22 12.00.00 2.md")
+                assertEquals("2026-12-22 12.00.00 2.md", replyOf(reply), reply)
+                assertEquals(task, taskOf(reply), reply)
+                assertEquals(replyOf(reply), replyOf(withTask(reply, null)), reply)
+                assertEquals(written, withReply(reply, null))
             }
             assertEquals(null, taskOf(text))
+            assertEquals(null, replyOf(text))
         }
 
         assertEquals("---\ntask: open\ndue: 2026-12-23 09:05\n---\nmilk", withTask("milk", Task(due = due(1, "09:05"))))
@@ -52,6 +61,10 @@ class TaskTest {
             "---\ntask: open\n---\nmilk" to "milk",
             "---\r\ntask: done\r\ndue: 2026-12-23\r\n---\r\nmilk" to "milk",
             "---\ntask: open\n---" to "",
+            "---\nre: a.md\n---\nmilk" to "milk",
+            "---\ntask: open\nre: a.md\n---\nmilk" to "milk",
+            "---\nre: a.md\ndue: 2026-12-23\n---\nmilk" to null,
+            "---\nre:\n---\nmilk" to null,
             "---\ntask: open\ntags: [a]\n---\nmilk" to null,
             "---\ntask: maybe\n---\nmilk" to null,
             "---\ntask: open\ndue: 2026-02-30\n---\nmilk" to null,
@@ -71,6 +84,7 @@ class TaskTest {
     fun a_text_put_back_stays_a_task() {
         assertEquals("a\n\nb", joined(listOf("a", " ", "b")))
         assertEquals(withTask("a\n\nb", Task()), joined(listOf("a", withTask("b", Task()))))
+        assertEquals(withReply("a\n\nb", "c.md"), joined(listOf("a", withReply("b", "c.md"))))
         assertEquals("", joined(listOf("")))
     }
 

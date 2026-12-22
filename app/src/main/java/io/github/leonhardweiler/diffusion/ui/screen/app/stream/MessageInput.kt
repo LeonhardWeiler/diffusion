@@ -19,13 +19,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -38,11 +42,22 @@ private const val MAX_LINES = 6
 internal fun MessageInput(
     draft: TextFieldState,
     @StringRes placeholder: Int,
+    wantsFocus: Boolean,
     onFocus: () -> Unit,
     onSend: () -> Unit,
     onExpand: () -> Unit,
 ) {
     val hasText by remember(draft) { derivedStateOf { draft.text.isNotBlank() } }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(wantsFocus) {
+        if (wantsFocus) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+            onFocus()
+        }
+    }
 
     Row(
         modifier = Modifier
@@ -55,6 +70,7 @@ internal fun MessageInput(
         BasicTextField(
             modifier = Modifier
                 .weight(1f)
+                .focusRequester(focusRequester)
                 .onFocusChanged { if (it.isFocused) onFocus() }
                 .padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
             state = draft,

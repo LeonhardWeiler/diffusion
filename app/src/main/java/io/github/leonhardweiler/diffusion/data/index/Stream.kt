@@ -17,7 +17,7 @@ private val datedName = Regex("""^(\d{4})-(\d{2})-(\d{2})(?: (\d{2})\.(\d{2})\.(
 /** When an entry was first written. [exact] is false if only the day is known. */
 data class Written(val at: LocalDateTime, val exact: Boolean)
 
-/** [isCut] if the file goes on behind [text], [excerpt] is shown instead of it. */
+/** [isCut] if the file goes on behind [text], [excerpt] is shown instead of it, [replyTo] is a file name. */
 data class Entry(
     val relativePath: String,
     val written: Written,
@@ -27,9 +27,13 @@ data class Entry(
     val task: Task? = null,
     val isCut: Boolean = false,
     val excerpt: String? = null,
+    val replyTo: String? = null,
 ) {
+    /** Links name it, as it stays the same when a new tag moves the file. */
+    val fileName: String get() = relativePath.substringAfterLast("/")
     val tag: String? get() = tagOf(relativePath)
     val day: LocalDate get() = written.at.toLocalDate()
+    val firstLine: String get() = title ?: text.lineSequence().first()
 }
 
 // The tag of an entry is its folder. Only these 2 know that.
@@ -117,6 +121,7 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
     if (head == null) return Entry(header.relativePath, written, title = header.fileName, text = "", isNote = false)
 
     val task = taskOf(head)
+    val replyTo = replyOf(head)
     val text = splitHead(head).second.trim()
     val firstLine = text.lineSequence().first()
 
@@ -127,6 +132,7 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
         text = text.removePrefix(firstLine).trim(),
         isNote = true,
         task = task,
+        replyTo = replyTo,
     )
 
     val ownName = datedName.matchEntire(header.nameWithoutExtension())
@@ -140,6 +146,7 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
         text = text,
         isNote = true,
         task = task,
+        replyTo = replyTo,
     )
 }
 
@@ -177,13 +184,48 @@ suspend fun streamOf(
 
 sealed interface StreamRow {
     data class Day(val day: LocalDate) : StreamRow
-    data class Message(val entry: Entry) : StreamRow
+
+    /** [linked] are the file names of the entries that are linked to this one, in either direction. */
+    data class Message(
+        val entry: Entry,
+        val repliesTo: Entry? = null,
+        val linked: Set<String> = emptySet(),
+    ) : StreamRow
 }
 
-/** The heading of a day comes after its [entries], as the list is drawn from the bottom up. */
-fun rowsOf(entries: List<Entry>): List<StreamRow> = buildList {
-    entries.forEachIndexed { i, entry ->
-        add(StreamRow.Message(entry))
-        if (entries.getOrNull(i + 1)?.day != entry.day) add(StreamRow.Day(entry.day))
+class Links(entries: List<Entry>) {
+    private val named = entries.associateBy { it.fileName }
+
+    private val linked = buildMap<String, MutableSet<String>> {
+        entries.forEach { entry ->
+            val target = entry.replyTo?.takeIf { it in named && it != entry.fileName } ?: return@forEach
+
+            getOrPut(entry.fileName, ::mutableSetOf) += target
+            getOrPut(target, ::mutableSetOf) += entry.fileName
+        }
     }
+
+    fun messageOf(entry: Entry) = StreamRow.Message(
+        entry = entry,
+        repliesTo = entry.replyTo?.takeIf { it != entry.fileName }?.let(named::get),
+        linked = linked[entry.fileName].orEmpty(),
+    )
+}
+
+/** The heading of a day comes after its [messages], as the list is drawn from the bottom up. */
+fun rowsOf(messages: List<StreamRow.Message>): List<StreamRow> = buildList {
+    messages.forEachIndexed { i, message ->
+        add(message)
+        if (messages.getOrNull(i + 1)?.entry?.day != message.entry.day) add(StreamRow.Day(message.entry.day))
+    }
+}
+
+fun List<StreamRow>.messageNamed(fileName: String): StreamRow.Message? =
+    firstNotNullOfOrNull { row -> (row as? StreamRow.Message)?.takeIf { it.entry.fileName == fileName } }
+
+/** The entry [fileName] and all that is linked to it. */
+fun List<StreamRow>.linkedTo(fileName: String): List<StreamRow> {
+    val names = messageNamed(fileName)?.linked.orEmpty() + fileName
+
+    return rowsOf(filterIsInstance<StreamRow.Message>().filter { it.entry.fileName in names })
 }

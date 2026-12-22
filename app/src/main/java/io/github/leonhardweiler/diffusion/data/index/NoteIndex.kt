@@ -8,6 +8,7 @@ import io.github.leonhardweiler.diffusion.manager.Progress
 import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "NoteIndex"
 
@@ -24,6 +25,12 @@ data class IndexState(
 class NoteIndex {
     private val _state = MutableStateFlow(IndexState())
     val state: StateFlow<IndexState> = _state
+
+    /** What the stream has read, with the time the file was changed. */
+    val entries: MutableMap<String, Pair<Long, Entry>> = ConcurrentHashMap()
+
+    /** By file name: a new tag changes the folder, not the date. */
+    val undated: MutableMap<String, Written> = ConcurrentHashMap()
 
     suspend fun rebuild(rootPath: String, progressCb: ((Progress) -> Unit)? = null) {
         val startedAt = SystemClock.elapsedRealtime()
@@ -80,6 +87,8 @@ class NoteIndex {
 
     fun clear() {
         _state.value = IndexState()
+        entries.clear()
+        undated.clear()
     }
 
     fun loadNote(relativePath: String): Note? {

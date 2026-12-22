@@ -1,14 +1,18 @@
 package io.github.leonhardweiler.diffusion
 
 import io.github.leonhardweiler.diffusion.data.index.Entry
+import io.github.leonhardweiler.diffusion.data.index.Links
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.entryOf
+import io.github.leonhardweiler.diffusion.data.index.linkedTo
 import io.github.leonhardweiler.diffusion.data.index.messageName
+import io.github.leonhardweiler.diffusion.data.index.messageNamed
 import io.github.leonhardweiler.diffusion.data.index.rowsOf
 import io.github.leonhardweiler.diffusion.data.index.splitTag
 import io.github.leonhardweiler.diffusion.data.index.streamOf
 import io.github.leonhardweiler.diffusion.data.index.tagNamed
+import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.writtenIn
 import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
 import kotlinx.coroutines.test.runTest
@@ -119,7 +123,8 @@ class StreamTest {
         val entries = listOf(0L, 1, 24, 72).map {
             entryOf(header("n$it.md"), Written(noon.minusHours(it), true), "")
         }
-        val (now, before, yesterday, earlier) = entries.map(StreamRow::Message)
+        val messages = entries.map { StreamRow.Message(it) }
+        val (now, before, yesterday, earlier) = messages
 
         assertEquals(
             listOf(
@@ -127,8 +132,41 @@ class StreamTest {
                 yesterday, StreamRow.Day(yesterday.entry.day),
                 earlier, StreamRow.Day(earlier.entry.day),
             ),
-            rowsOf(entries),
+            rowsOf(messages),
         )
+    }
+
+    @Test
+    fun a_link_works_both_ways_and_survives_a_new_tag() {
+        fun entry(path: String, hoursAgo: Long, replyTo: String? = null) =
+            entryOf(header(path), Written(noon.minusHours(hoursAgo), true), withReply("text", replyTo))
+
+        val entries = listOf(
+            entry("x/late.md", 0, replyTo = "reply.md"),
+            entry("lost.md", 1, replyTo = "gone.md"),
+            entry("self.md", 2, replyTo = "self.md"),
+            entry("reply.md", 3, replyTo = "first.md"),
+            entry("moved/first.md", 48),
+        )
+        val rows = rowsOf(entries.map(Links(entries)::messageOf))
+
+        assertEquals(
+            listOf("reply.md", null, null, "first.md", null),
+            entries.map { rows.messageNamed(it.fileName)?.repliesTo?.fileName },
+        )
+
+        mapOf(
+            "first.md" to listOf("reply.md", "moved/first.md"),
+            "reply.md" to listOf("x/late.md", "reply.md", "moved/first.md"),
+            "lost.md" to listOf("lost.md"),
+            "self.md" to listOf("self.md"),
+            "gone.md" to emptyList(),
+        ).forEach { (name, linked) ->
+            val shown = rows.linkedTo(name)
+
+            assertEquals(linked, shown.mapNotNull { (it as? StreamRow.Message)?.entry?.relativePath }, name)
+            assertEquals(shown.lastOrNull() is StreamRow.Day, linked.isNotEmpty())
+        }
     }
 
     @Test

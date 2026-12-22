@@ -231,7 +231,7 @@ internal fun OpenTasksButton(openTasks: List<StreamRow.Message>, isOn: Boolean, 
             else -> stringResource(
                 R.string.to_do_first,
                 openTasks.size,
-                first.title ?: first.text.lineSequence().first(),
+                first.firstLine,
             )
         },
         icon = if (isOn) Icons.Rounded.Close else null,

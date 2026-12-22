@@ -70,12 +70,16 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - A new tag moves the file, one rename per entry. Renaming a tag to an existing one merges them.
   Interrupted halfway, some entries keep the old tag and nothing is lost; a note never replaces another one of the same name.
 - A task is a front matter head with `task: open` or `task: done`, and `due: 2026-12-23` or `due: 2026-12-23 10:00`.
-  Only files that need it have one. Lines the app does not know are kept, and such a head stays visible;
+  A reply has `re: <file name>` in the same head. Only files that need a head have one.
+  Lines the app does not know are kept, and such a head stays visible;
   only a head it understands completely is hidden, also in the large editor.
+- A reply names the file without its folder, so it survives a new tag. It is written with the message in one file,
+  so an interruption never leaves half a link. If the other entry is gone, the line stays in the file and nothing is shown.
 - A date in the text is offered, never applied. The due date of an open task moves only when the date in the text itself changed,
   so a corrected typo does not overwrite a date picked by hand.
 - Ticking off or dating rewrites the one file like any edit, through `startWrite`.
-- `NoteIndex` holds no text, `StreamViewModel` holds the first 2000 bytes of every note, read newest first.
+- `NoteIndex` holds the first 2000 bytes of every note, read newest first. They outlive the activity, so the stream is complete
+  at once after a rotation; a saved scroll position only counts within the process, because a new one shows a part first.
 - Search in the stream: `#` tag, `!` kind, `:` date. The same sign widens, different ones and words narrow.
   Only filters that still leave an entry are offered. A tag stays a word if it is typed without being picked.
   Words are looked up in those 2000 bytes first, then in the whole of longer notes, so hits can still arrive above.

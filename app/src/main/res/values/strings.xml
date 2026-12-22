@@ -31,6 +31,17 @@
     <string name="tag_removed">Tag removed</string>
     <string name="undo">Undo</string>
 
+    <string name="reply">Reply</string>
+    <string name="linked">Linked</string>
+    <plurals name="linked_count">
+        <item quantity="one">%1$d linked</item>
+        <item quantity="other">%1$d linked</item>
+    </plurals>
+    <string name="show_linked">Show what is linked</string>
+    <string name="go_to_entry">Go to the entry</string>
+    <string name="link_removed">Link removed</string>
+    <string name="write_to_it">Write to it</string>
+
     <string name="new_task">New task</string>
     <string name="make_task">Make it a task</string>
     <string name="now_a_task">Now a task</string>

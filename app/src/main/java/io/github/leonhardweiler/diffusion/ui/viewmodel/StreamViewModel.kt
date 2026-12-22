@@ -19,6 +19,7 @@ import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.Filter
 import io.github.leonhardweiler.diffusion.data.index.IndexState
 import io.github.leonhardweiler.diffusion.data.index.LIMIT_FILE_SIZE
+import io.github.leonhardweiler.diffusion.data.index.Links
 import io.github.leonhardweiler.diffusion.data.index.Sign
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
@@ -29,6 +30,7 @@ import io.github.leonhardweiler.diffusion.data.index.filtersFor
 import io.github.leonhardweiler.diffusion.data.index.joined
 import io.github.leonhardweiler.diffusion.data.index.openTasksOf
 import io.github.leonhardweiler.diffusion.data.index.passing
+import io.github.leonhardweiler.diffusion.data.index.replyOf
 import io.github.leonhardweiler.diffusion.data.index.rowsOf
 import io.github.leonhardweiler.diffusion.data.index.search
 import io.github.leonhardweiler.diffusion.data.index.signIn
@@ -39,6 +41,7 @@ import io.github.leonhardweiler.diffusion.data.index.tagOf
 import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.data.index.tagsOf
 import io.github.leonhardweiler.diffusion.data.index.taskOf
+import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.withTask
 import io.github.leonhardweiler.diffusion.data.index.withoutSign
 import io.github.leonhardweiler.diffusion.data.index.wordsIn
@@ -101,10 +104,14 @@ class StreamViewModel : ViewModel() {
     /** Whether the date in the draft was accepted. */
     val isTask: MutableState<Boolean> = mutableStateOf(false)
 
+    /** The file name of the entry that the draft belongs to. */
+    val replyTo: MutableState<String?> = mutableStateOf(null)
+
     /** Out of the field, but not in a file yet. */
     private val sending = mutableStateListOf<String>()
 
-    private fun typed() = withTask(draft.text.toString(), if (isTask.value) Task() else null)
+    private fun typed() =
+        withReply(withTask(draft.text.toString(), if (isTask.value) Task() else null), replyTo.value)
 
     private fun unsent() = joined(sending + typed())
 
@@ -115,7 +122,7 @@ class StreamViewModel : ViewModel() {
             putBack(storageManager.draft())
             isDraftLoaded = true
 
-            snapshotFlow { draft.text to isTask.value }.collectLatest { (text, _) ->
+            snapshotFlow { Triple(draft.text, isTask.value, replyTo.value) }.collectLatest { (text) ->
                 if (text.isBlank()) isTask.value = false
                 delay(DRAFT_DEBOUNCE_MS)
                 storageManager.saveDraft(::unsent)
@@ -135,27 +142,33 @@ class StreamViewModel : ViewModel() {
 
         draft.setTextAndPlaceCursorAtEnd(splitHead(all).second)
         isTask.value = taskOf(all) != null
+        replyTo.value = replyOf(all)
     }
 
-    /** The draft on the disk holds the text until its file is written. */
-    fun send(asTask: Boolean, onSent: (relativePath: String) -> Unit = {}) {
+    /**
+     * The draft on the disk holds the text until its file is written.
+     * Without a reply of its own the message belongs to [linkedTo].
+     */
+    fun send(asTask: Boolean, linkedTo: String?, onSent: (relativePath: String) -> Unit = {}) {
         val text = draft.text.toString().trim()
         if (text.isEmpty() || !isDraftLoaded) return
         val at = LocalDateTime.now()
         val (message, tag) = splitTag(text, tags.value)
         val due = dueIn(message, at)
         val task = if (asTask || isTask.value && due != null) Task(due = due) else null
-        val unsent = withTask(text, task)
+        val target = replyTo.value ?: linkedTo
+        val unsent = withReply(withTask(text, task), target)
 
         _undo.value = null
 
         sending += unsent
         draft.clearText()
         isTask.value = false
+        replyTo.value = null
 
         storageManager.startWrite {
             storageManager.saveDraft(::unsent)
-            val sent = storageManager.createMessage(withTask(message, task), at, tag)
+            val sent = storageManager.createMessage(withReply(withTask(message, task), target), at, tag)
 
             withContext(Dispatchers.Main) {
                 if (sent.isFailure) putBack(unsent)
@@ -198,6 +211,12 @@ class StreamViewModel : ViewModel() {
         ) { storageManager.changeNote(relativePath) { withTask(it, before) } }
     }
 
+    fun replyRemoved(relativePath: String, before: String) {
+        _undo.value = Change(R.string.link_removed) {
+            storageManager.changeNote(relativePath) { withReply(it, before) }
+        }
+    }
+
     // Both return the old paths with the new ones, for [retag].
     fun retagging(relativePath: String, tag: String?) =
         mapOf(relativePath to tagged(relativePath, tag))
@@ -228,11 +247,6 @@ class StreamViewModel : ViewModel() {
         storageManager.startWrite { retag(moves) }
     }
 
-    private val read = HashMap<String, Pair<Long, Entry>>()
-
-    /** By file name: a new tag changes the folder, not the date. */
-    private val undated = HashMap<String, Written>()
-
     @OptIn(ExperimentalCoroutinesApi::class)
     private val entries: StateFlow<List<Entry>> = repo.noteIndex.state
         .flatMapLatest(::entriesOf)
@@ -240,7 +254,7 @@ class StreamViewModel : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val rows: StateFlow<List<StreamRow>> = entries
-        .map(::rowsOf)
+        .map { rowsOf(it.map(Links(it)::messageOf)) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -304,11 +318,15 @@ class StreamViewModel : ViewModel() {
         }
 
     val results: StateFlow<Results?> =
-        combine(holdingWords, snapshotFlow { _filters.value to signIn(query.text)?.first }) { found, (filters, sign) ->
+        combine(
+            holdingWords,
+            snapshotFlow { _filters.value to signIn(query.text)?.first },
+            entries.map(::Links),
+        ) { found, (filters, sign), links ->
             val today = LocalDate.now()
 
             Results(
-                rows = rowsOf(found.entries.passing(filters, today)),
+                rows = rowsOf(found.entries.passing(filters, today).map(links::messageOf)),
                 isDone = found.isDone,
                 sign = sign,
                 offered = sign?.let { filtersFor(it, found.entries, filters, today) }.orEmpty(),
@@ -327,13 +345,15 @@ class StreamViewModel : ViewModel() {
 
     private fun entriesOf(state: IndexState) = flow {
         val notes = state.notes.values
+        val known = repo.noteIndex.entries
+        val undated = repo.noteIndex.undated
 
         suspend fun show() = streamOf(
             dated = notes.mapNotNull { note ->
                 (writtenIn(note.fileName) ?: undated[note.fileName])?.let { note to it }
             },
-            known = read,
-            read = { files -> readHeads(state.rootPath, files).also { read += it } },
+            known = known,
+            read = { files -> readHeads(state.rootPath, files).also { known += it } },
             emit = { emit(it) },
         )
 
