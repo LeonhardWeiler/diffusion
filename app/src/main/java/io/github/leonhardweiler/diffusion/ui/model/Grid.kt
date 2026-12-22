@@ -23,11 +23,7 @@ data class NoteHeader(
     fun isNote(): Boolean = isExtensionSupported(extension())
 }
 
-// A row is equal to another one when it says the same thing, so NoteHeader and
-// NoteFolder stay plain data classes: comparing by id alone made the rebuilt
-// list equal to the one before it, the StateFlow dropped it as unchanged, and
-// a renamed note kept its old name on screen. Selection still asks by id —
-// which is what these four are for, never contains/minus.
+// By id, because a changed row is a different value.
 fun List<NoteHeader>.holds(note: NoteHeader): Boolean = any { it.id == note.id }
 
 fun List<NoteHeader>.without(note: NoteHeader): List<NoteHeader> =

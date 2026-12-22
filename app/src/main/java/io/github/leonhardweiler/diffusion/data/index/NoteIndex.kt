@@ -11,15 +11,9 @@ import kotlinx.coroutines.flow.StateFlow
 
 private const val TAG = "NoteIndex"
 
-/** Above this a file is listed, is not looked into and does not open here. */
 const val LIMIT_FILE_SIZE = 2 * 1024 * 1024
 
-/**
- * A snapshot, never written into: every change swaps it for a new one, so
- * whoever is drawing a list is drawing one that agrees with itself. [reads]
- * counts the reads of the whole repository, which is the only thing that says
- * a read happened — a write of this app's own goes in one row at a time.
- */
+/** [reads] counts the reads of the whole repository. */
 data class IndexState(
     val rootPath: String = "",
     val notes: Map<String, NoteHeader> = emptyMap(),
@@ -45,8 +39,6 @@ class NoteIndex {
         suspend fun readFolder(folder: NodeFs.Folder) {
             folder.forEachNodeFs { nodeFs ->
 
-                // skipping hidden files is what keeps the .gitkeep of every
-                // empty folder out of the list
                 if (nodeFs.isHidden() || nodeFs.isSym()) return@forEachNodeFs
 
                 val relativePath = nodeFs.path.substring(startIndex = rootLength)
@@ -89,8 +81,6 @@ class NoteIndex {
     fun clear() {
         _state.value = IndexState()
     }
-
-    fun hasNote(relativePath: String): Boolean = _state.value.notes.containsKey(relativePath)
 
     fun loadNote(relativePath: String): Note? {
         val state = _state.value
@@ -137,7 +127,6 @@ class NoteIndex {
         state.copy(folders = state.folders + (noteFolder.relativePath to noteFolder))
     }
 
-    /** The notes under it, the rows of its subfolders, and then the folder. */
     fun removeFolders(noteFolders: List<NoteFolder>) = update { state ->
         val prefixes = noteFolders.map { it.relativePath }
 

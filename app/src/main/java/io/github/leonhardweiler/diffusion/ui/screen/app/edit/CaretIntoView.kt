@@ -76,12 +76,7 @@ internal fun centreTargetFor(caret: Rect, top: Int, viewport: Int): Float? {
     return caret.center.y - viewport / 2f
 }
 
-/**
- * Swallows every bringIntoView request the field sends out, so that where the
- * caret is, is worked out here rather than received: the request arriving with
- * the focus is about the caret as the note was opened, and telling that one
- * apart from the tap that follows a frame later never worked.
- */
+/** Swallows every bringIntoView request: the one sent on focus still means the old caret. */
 internal fun Modifier.caretIntoView(): Modifier = this then CaretIntoViewElement
 
 private data object CaretIntoViewElement : ModifierNodeElement<CaretIntoViewNode>() {

@@ -40,11 +40,7 @@ internal fun applyCommitTimestamps(git: Git, only: Set<String>? = null) {
     refreshIndex(repo, workTree, dated)
 }
 
-/**
- * The index remembers when it last saw each file, and that is what decides
- * whether the working tree still agrees with it. Without this a fresh clone
- * reads as changed all over: a dot on the sync button and a commit of nothing.
- */
+/** Without this git takes every dated file for a changed one. */
 private fun refreshIndex(repo: Repository, workTree: File, dated: Set<String>) {
     if (dated.isEmpty()) return
 

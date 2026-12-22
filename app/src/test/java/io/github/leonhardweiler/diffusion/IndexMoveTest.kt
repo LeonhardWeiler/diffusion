@@ -41,8 +41,8 @@ class IndexMoveTest : IndexFixture() {
             )
         )
 
-        assertFalse(index.hasNote("notes.md"))
-        assertTrue(index.hasNote("work/notes.md"))
+        assertFalse("notes.md" in index.state.value.notes)
+        assertTrue("work/notes.md" in index.state.value.notes)
         assertEquals(before.id, index.state.value.notes.getValue("work/notes.md").id)
         assertEquals("notes.md", index.state.value.notes.getValue("work/notes.md").fileName)
     }
@@ -101,12 +101,12 @@ class IndexMoveTest : IndexFixture() {
 
         index.removeFolders(listOf(work))
 
-        assertFalse(index.hasNote("work/b.md"))
-        assertFalse(index.hasNote("work/deep/c.md"))
+        assertFalse("work/b.md" in index.state.value.notes)
+        assertFalse("work/deep/c.md" in index.state.value.notes)
         assertFalse(index.state.value.folders.containsKey("work/deep"))
         assertFalse(index.state.value.folders.containsKey("work"))
 
-        assertTrue(index.hasNote("other/e.md"))
+        assertTrue("other/e.md" in index.state.value.notes)
         assertTrue(index.state.value.folders.containsKey("other"))
     }
 }

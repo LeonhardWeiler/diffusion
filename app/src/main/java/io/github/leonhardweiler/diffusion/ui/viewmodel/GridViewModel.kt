@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -101,11 +102,7 @@ class GridViewModel : ViewModel() {
         }
     }
 
-    /**
-     * Puts the list in order again, and is only called where nobody can see it
-     * happen: a folder opened or left, a search begun or ended (not per letter),
-     * the app stopped, and every read of the whole repository.
-     */
+    /** Only where nobody sees the rows move. */
     fun resort() {
         _sortDates.value = index.state.value.sortDatesNow()
     }
@@ -113,25 +110,15 @@ class GridViewModel : ViewModel() {
     fun search(query: String) {
         if (query.isEmpty() != _query.value.isEmpty()) resort()
 
-        viewModelScope.launch {
-            _query.emit(query)
-        }
+        _query.value = query
     }
 
-    fun clearQuery() {
-        if (_query.value.isNotEmpty()) resort()
-
-        viewModelScope.launch {
-            _query.emit("")
-        }
-    }
+    fun clearQuery() = search("")
 
     fun openFolder(relativePath: String) {
         resort()
 
-        viewModelScope.launch {
-            _currentNoteFolderRelativePath.emit(relativePath)
-        }
+        _currentNoteFolderRelativePath.value = relativePath
     }
 
     fun createNoteFolder(relativeParentPath: String, name: String): Boolean {
@@ -165,24 +152,12 @@ class GridViewModel : ViewModel() {
         return true
     }
 
-    fun selectNote(note: NoteHeader, add: Boolean) = viewModelScope.launch {
-        if (add) {
-            selectedNotes.value.plus(note)
-        } else {
-            selectedNotes.value.without(note)
-        }.let {
-            _selectedNotes.emit(it)
-        }
+    fun selectNote(note: NoteHeader, add: Boolean) {
+        _selectedNotes.update { if (add) it + note else it.without(note) }
     }
 
-    fun selectFolder(folder: NoteFolder, add: Boolean) = viewModelScope.launch {
-        if (add) {
-            selectedFolders.value.plus(folder)
-        } else {
-            selectedFolders.value.without(folder)
-        }.let {
-            _selectedFolders.emit(it)
-        }
+    fun selectFolder(folder: NoteFolder, add: Boolean) {
+        _selectedFolders.update { if (add) it + folder else it.without(folder) }
     }
 
     fun selectAll() = viewModelScope.launch {
@@ -191,22 +166,20 @@ class GridViewModel : ViewModel() {
 
         val state = index.state.value
 
-        _selectedNotes.emit(
+        _selectedNotes.value =
             withContext(Dispatchers.IO) { state.search(folderPath, currentQuery) }
-        )
 
-        _selectedFolders.emit(
+        _selectedFolders.value =
             if (currentQuery.isEmpty()) {
                 state.foldersIn(folderPath).map { it.noteFolder }
             } else {
                 emptyList()
             }
-        )
     }
 
-    fun unselectAll() = viewModelScope.launch {
-        _selectedNotes.emit(emptyList())
-        _selectedFolders.emit(emptyList())
+    fun unselectAll() {
+        _selectedNotes.value = emptyList()
+        _selectedFolders.value = emptyList()
     }
 
     fun deleteSelection() {
@@ -250,11 +223,8 @@ class GridViewModel : ViewModel() {
         onLoaded(loaded)
     }
 
-    fun openExternally(note: NoteHeader, onResolved: (String) -> Unit) = viewModelScope.launch {
-        onResolved("${repoPath}/${note.relativePath}")
-    }
+    fun absolutePath(note: NoteHeader): String = "$repoPath/${note.relativePath}"
 
-    /** The resolved path, or null and a toast saying what is wrong with it. */
     private fun resolvedOrComplain(parentPath: String, typed: String): String? =
         when (val resolved = resolveRepoPath(parentPath, typed)) {
             is ResolvedPath.Ok -> resolved.relativePath
@@ -325,7 +295,6 @@ class GridViewModel : ViewModel() {
         return true
     }
 
-    /** mapLatest, so a search is dropped the moment another letter is typed. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val gridItems: StateFlow<List<GridItem>> =
         combine(

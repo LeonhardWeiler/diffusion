@@ -14,6 +14,7 @@ import io.github.leonhardweiler.diffusion.manager.Progress
 import io.github.leonhardweiler.diffusion.manager.RepoSession
 import io.github.leonhardweiler.diffusion.ui.model.Cred
 import io.github.leonhardweiler.diffusion.ui.model.StorageConfiguration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,29 +79,25 @@ class SetupViewModel : ViewModel() {
         return true
     }
 
-    /**
-     * Every way out of this has to put [_initState] back, or the screen that
-     * shows it keeps spinning where the two buttons should be.
-     */
     fun openRepo(
         storageConfig: StorageConfiguration,
         onRemoteFound: (String) -> Unit,
         onNoRemote: () -> Unit,
     ) {
         appScope.launch {
-            _initState.emit(InitState.OpeningRepo)
+            _initState.value = InitState.OpeningRepo
 
             val folder = NodeFs.Folder.fromPath(storageConfig.repoPath())
 
             if (!folder.exist()) {
                 uiHelper.makeToast(uiHelper.getString(R.string.error_path_not_directory))
-                _initState.emit(InitState.Idle)
+                _initState.value = InitState.Idle
                 return@launch
             }
 
             if (!NodeFs.Folder.fromPath(folder.path, GIT_DIR).exist()) {
                 uiHelper.makeToast(uiHelper.getString(R.string.error_not_a_repository))
-                _initState.emit(InitState.Idle)
+                _initState.value = InitState.Idle
                 return@launch
             }
 
@@ -108,7 +105,7 @@ class SetupViewModel : ViewModel() {
 
             session.gitManager.openRepo(session.path).onFailure {
                 uiHelper.makeToast(it.message)
-                _initState.emit(InitState.Idle)
+                _initState.value = InitState.Idle
                 return@launch
             }
 
@@ -118,16 +115,10 @@ class SetupViewModel : ViewModel() {
             session.applyGitAuthorDefaults()
 
             repoIsAlreadyOnDevice = true
-            _initState.emit(InitState.Idle)
+            _initState.value = InitState.Idle
             withContext(Dispatchers.Main) {
                 if (remoteUrl.isEmpty()) onNoRemote() else onRemoteFound(remoteUrl)
             }
-        }
-    }
-
-    private suspend fun finishSetup(onSuccess: () -> Unit) {
-        withContext(Dispatchers.Main) {
-            onSuccess()
         }
     }
 
@@ -139,28 +130,6 @@ class SetupViewModel : ViewModel() {
             uiHelper.makeToast(it.message)
         }
         return result
-    }
-
-    private fun runCloneJob(f: suspend () -> Unit) {
-        appScope.launch {
-            f()
-        }
-    }
-
-    fun cloneRepo(
-        storageConfig: StorageConfiguration,
-        remoteUrl: String,
-        cred: Cred?,
-        onSuccess: () -> Unit
-    ) {
-        runCloneJob {
-            cloneRepoInternal(
-                storageConfig = storageConfig,
-                remoteUrl = remoteUrl,
-                cred = cred,
-                onSuccess = onSuccess
-            )
-        }
     }
 
     private fun discardPartialClone(storageConfig: StorageConfiguration) {
@@ -175,72 +144,67 @@ class SetupViewModel : ViewModel() {
         }
     }
 
-    suspend fun cloneRepoInternal(
+    fun cloneRepo(
         storageConfig: StorageConfiguration,
         remoteUrl: String,
         cred: Cred?,
         onSuccess: () -> Unit
     ) {
-        shouldCancel = false
+        appScope.launch {
+            shouldCancel = false
 
-        val session = draftFor(storageConfig.repoPath())
+            val session = draftFor(storageConfig.repoPath())
 
-        if (!repoIsAlreadyOnDevice) {
-            storageConfig.prepareStorageRepoPath().onFailure {
-                _initState.emit(InitState.Error(it.message))
-                return
+            val ready = if (repoIsAlreadyOnDevice) {
+                session.gitManager.setRemoteUrl(remoteUrl)
+                    .fold({ syncOnce(session, cred) }, { failure(it) })
+            } else {
+                clone(session, storageConfig, remoteUrl, cred)
             }
 
-            NodeFs.Folder.fromPath(storageConfig.repoPath()).isEmptyDirectory().onFailure {
-                _initState.emit(InitState.Error(it.message))
-                return
+            ready.onFailure {
+                _initState.value =
+                    if (shouldCancel) InitState.Idle else InitState.Error(it.message)
+                return@launch
             }
 
-            _initState.emit(InitState.Cloning(0))
-
-            session.gitManager.cloneRepo(
-                repoPath = session.path,
-                repoUrl = remoteUrl,
-                cred = cred,
-                progressCallback = {
-                    _initState.tryEmit(InitState.Cloning(it))
-                    !shouldCancel
-                }
-            ).onFailure {
-                discardPartialClone(storageConfig)
-                _initState.emit(InitState.Error(if (shouldCancel) "Clone canceled" else it.message))
-                return
-            }
-            if (shouldCancel) {
-                discardPartialClone(storageConfig)
-                return
-            }
+            adopt(session, remoteUrl, cred)
+            withContext(Dispatchers.Main) { onSuccess() }
         }
+    }
 
-        if (repoIsAlreadyOnDevice) {
-            session.gitManager.setRemoteUrl(remoteUrl).onFailure {
-                _initState.emit(InitState.Error(it.message))
-                return
+    private suspend fun clone(
+        session: RepoSession,
+        storageConfig: StorageConfiguration,
+        remoteUrl: String,
+        cred: Cred?,
+    ): Result<Unit> {
+        storageConfig.prepareStorageRepoPath().onFailure { return failure(it) }
+        NodeFs.Folder.fromPath(session.path).isEmptyDirectory().onFailure { return failure(it) }
+
+        _initState.value = InitState.Cloning(0)
+
+        val cloned = session.gitManager.cloneRepo(
+            repoPath = session.path,
+            repoUrl = remoteUrl,
+            cred = cred,
+            progressCallback = {
+                _initState.value = InitState.Cloning(it)
+                !shouldCancel
             }
-        }
+        )
+        if (cloned.isSuccess && !shouldCancel) return cloned
 
-        if (repoIsAlreadyOnDevice) {
-            syncOnce(session, cred).onFailure {
-                _initState.emit(InitState.Error(it.message))
-                return
-            }
-        }
-
-        adopt(session, remoteUrl, cred)
-        finishSetup(onSuccess)
+        discardPartialClone(storageConfig)
+        return failure(cloned.exceptionOrNull() ?: CancellationException())
     }
 
     fun finishWithoutRemote(storageConfig: StorageConfiguration, onSuccess: () -> Unit) {
         appScope.launch {
-            _initState.emit(InitState.OpeningRepo)
+            _initState.value = InitState.OpeningRepo
 
             adopt(draftFor(storageConfig.repoPath()), remoteUrl = "", cred = null)
-            finishSetup(onSuccess)
+            withContext(Dispatchers.Main) { onSuccess() }
         }
     }
 
@@ -259,14 +223,18 @@ class SetupViewModel : ViewModel() {
 
         session.applyGitAuthorDefaults()
 
-        session.startShowingItsNotes(progressCb = { announceProgress(it) })
+        session.startShowingItsNotes(progressCb = {
+            when (it) {
+                is Progress.ReadingRepo -> _initState.value = InitState.ReadingRepo(it.path)
+            }
+        })
 
         draft = null
-        _initState.emit(InitState.Idle)
+        _initState.value = InitState.Idle
     }
 
     private suspend fun syncOnce(session: RepoSession, cred: Cred?): Result<Unit> {
-        _initState.emit(InitState.SyncingRepo)
+        _initState.value = InitState.SyncingRepo
 
         val git = session.gitManager
 
@@ -275,14 +243,5 @@ class SetupViewModel : ViewModel() {
         git.mergeFetched(session.gitAuthor()).onFailure { return failure(it) }
 
         return git.push(cred)
-    }
-
-    private fun announceProgress(progress: Progress) {
-        appScope.launch {
-            when (progress) {
-                is Progress.ReadingRepo ->
-                    _initState.emit(InitState.ReadingRepo(progress.path))
-            }
-        }
     }
 }

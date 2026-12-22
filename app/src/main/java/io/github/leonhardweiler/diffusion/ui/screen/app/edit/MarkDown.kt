@@ -60,9 +60,6 @@ fun MarkDownContent(
     readScrollState: LazyListState,
     writeScrollState: ScrollState,
 ) {
-    // the parser shows nothing while it runs, so what it is given only follows
-    // the note when the reading mode is entered — and the state lives out here
-    // so that it survives switching to writing and back
     var readText by remember {
         mutableStateOf(if (isReadOnlyModeActive) textContent.text else "")
     }
@@ -73,9 +70,7 @@ fun MarkDownContent(
 
     val markdownState = rememberMarkdownState(readText)
 
-    // a tick must not reach the parser: it is remembered per offset here and
-    // written to the note separately, and "[ ]" and "[x]" are the same length
-    // so the offsets stay valid
+    // a tick must not reach the parser; "[ ]" and "[x]" have the same length, so offsets stay valid
     val ticked = remember(readText) { mutableStateMapOf<Int, Boolean>() }
 
     if (isReadOnlyModeActive) {

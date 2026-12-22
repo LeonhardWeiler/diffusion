@@ -37,8 +37,6 @@ class SshTransportConfig(cred: Cred?) : TransportConfigCallback {
 }
 
 private class PinningSessionFactory(private val cred: Cred.Ssh?) : JschConfigSessionFactory() {
-    // one JSch of our own: the base class builds one that goes looking for the
-    // key files and the known_hosts of a desktop
     private val jsch: JSch by lazy {
         JSch().apply {
             hostKeyRepository = PinnedHostKeys(File(GitEnvironment.sshDir(), "pinned_hosts"))
@@ -60,7 +58,6 @@ private class PinningSessionFactory(private val cred: Cred.Ssh?) : JschConfigSes
         fs: FS?,
         tms: Int,
     ): RemoteSession = super.getSession(
-        // who we log in as is read off the remote url, never stored
         if (uri.user.isNullOrEmpty()) uri.setUser(DEFAULT_SSH_USER) else uri,
         credentialsProvider,
         fs,
@@ -80,12 +77,7 @@ private class PinningSessionFactory(private val cred: Cred.Ssh?) : JschConfigSes
 
 private const val UNKNOWN_KEY_TYPE = "unknown"
 
-/**
- * `host type sha256hex` per line. The type is part of the pin because a host
- * answers with several host keys and which one is presented is negotiated —
- * pinned by host alone, every connection reads as a key that changed. A line
- * with two fields is one of those older pins and counts as a type never seen.
- */
+/** `host type sha256hex` per line. A host has one key per type, and which one it shows is negotiated. */
 internal class PinnedHostKeys(private val file: File) : HostKeyRepository {
     override fun check(host: String?, key: ByteArray?): Int {
         val name = hostName(host) ?: return HostKeyRepository.NOT_INCLUDED

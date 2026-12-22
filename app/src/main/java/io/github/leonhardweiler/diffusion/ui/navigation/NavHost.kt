@@ -76,14 +76,12 @@ fun <T : Parcelable> NavHost(
     val stores = remember { mutableMapOf<T, ViewModelStore>() }
     val composed = remember { mutableStateListOf<T>() }
 
-    // off when there is nothing to pop, or back stops closing the app
+    // otherwise back stops closing the app
     BackHandler(enabled = backstack.entries.size > 1 || onBack != null) {
         if (!backstack.pop()) onBack?.invoke()
     }
 
-    // a store goes once its destination is neither on the backstack nor still
-    // on screen: during the transition both are drawn, and clearing the
-    // outgoing one runs TextVM.onCleared, which writes the note
+    // during a transition both screens are drawn, and TextVM.onCleared writes the note
     LaunchedEffect(backstack.entries.toList(), composed.toList()) {
         val alive = backstack.entries.toSet() + composed.toSet()
 
@@ -112,8 +110,6 @@ fun <T : Parcelable> NavHost(
             onDispose { composed.remove(destination) }
         }
 
-        // its own store per entry: one store for every screen and the second
-        // note opened is handed the first note's TextVM
         val owner = remember(destination) {
             val store = stores.getOrPut(destination) { ViewModelStore() }
             object : ViewModelStoreOwner {

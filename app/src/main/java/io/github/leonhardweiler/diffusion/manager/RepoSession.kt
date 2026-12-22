@@ -16,10 +16,6 @@ class RepoSession(
     private val env: RepoEnvironment,
 ) {
     companion object {
-        /**
-         * Stands in while there is no repository, so the note list, the editor
-         * and the sync button keep working on a session rather than on a null.
-         */
         fun none(env: RepoEnvironment) = RepoSession(id = "", path = "", env = env)
     }
 
@@ -35,11 +31,6 @@ class RepoSession(
 
     val storageManager: StorageManager by lazy { StorageManager(this, env) }
 
-    /**
-     * Every repository is opened — refs and config, which is cheap — but only
-     * the one being looked at reads its working tree. A pull into another one
-     * writes files and stops there; switching to it reads it then.
-     */
     @Volatile
     var showsItsNotes: Boolean = false
 
@@ -76,8 +67,6 @@ class RepoSession(
         showsItsNotes = true
 
         storageManager.rebuildIndex(progressCb)
-
-        storageManager.refreshChangeState()
     }
 
     suspend fun applyGitAuthorDefaults() {

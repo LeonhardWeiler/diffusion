@@ -23,13 +23,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -40,7 +37,6 @@ import io.github.leonhardweiler.diffusion.manager.ExtensionType
 import io.github.leonhardweiler.diffusion.manager.extensionType
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.MarkDownVM
-import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.newEditViewModel
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.newMarkDownVM
 

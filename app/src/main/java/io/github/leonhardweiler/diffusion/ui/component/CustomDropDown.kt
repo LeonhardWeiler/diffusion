@@ -37,8 +37,6 @@ fun CustomDropDown(
         mutableStateOf(Offset.Zero)
     }
 ) {
-    // one closed menu per row would otherwise be one MaterialTheme and one
-    // DropdownMenu per row
     if (!expanded.value) return
 
     val density = LocalDensity.current

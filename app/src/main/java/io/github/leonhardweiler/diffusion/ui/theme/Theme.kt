@@ -3,10 +3,7 @@ package io.github.leonhardweiler.diffusion.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.R
 
@@ -115,6 +112,3 @@ enum class Theme {
         return MyApp.appModule.uiHelper.getString(resource)
     }
 }
-
-val MaterialTheme.topBarColor: @Composable () -> Color
-    get() = { this.colorScheme.surfaceColorAtElevation(3.0.dp) }

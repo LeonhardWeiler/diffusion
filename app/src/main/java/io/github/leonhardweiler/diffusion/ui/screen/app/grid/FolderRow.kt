@@ -47,8 +47,6 @@ internal fun FolderRow(
     val deleteExpanded = remember { mutableStateOf(false) }
     val clickPosition = remember { mutableStateOf(Offset.Zero) }
 
-    // the dialog state lives in the row, not in the menu, which returns early
-    // while closed and would take the state with it
     if (deleteExpanded.value) {
         RequestConfirmationDialog(
             expanded = deleteExpanded,

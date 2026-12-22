@@ -124,7 +124,7 @@ class RepoSyncTest : GitFixture() {
 
         storage.syncWithRemote()
 
-        assertTrue(repo.noteIndex.hasNote("folder/new.md"))
+        assertTrue("folder/new.md" in repo.noteIndex.state.value.notes)
     }
 
     @Test
@@ -250,8 +250,8 @@ class RepoSyncTest : GitFixture() {
 
         storage.deleteNotes(listOf("gone.md", "stays.md"))
 
-        assertFalse(repo.noteIndex.hasNote("gone.md"))
-        assertTrue(repo.noteIndex.hasNote("stays.md"))
+        assertFalse("gone.md" in repo.noteIndex.state.value.notes)
+        assertTrue("stays.md" in repo.noteIndex.state.value.notes)
     }
 }
 
