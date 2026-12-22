@@ -117,6 +117,10 @@ class NoteIndex {
         )
     }
 
+    fun putHeaders(headers: List<NoteHeader>) = update { state ->
+        state.copy(notes = state.notes + headers.associateBy { it.relativePath })
+    }
+
     fun removeNotesAt(relativePaths: List<String>) = update { state ->
         state.copy(notes = state.notes - relativePaths.toSet())
     }

@@ -67,7 +67,7 @@ fun refTo(entry: Entry): String {
     return "[[${entry.fileName}|${label.ifEmpty { "…" }}]]"
 }
 
-private fun canBeLinked(fileName: String) =
+internal fun canBeLinked(fileName: String) =
     refFormat.matches("[[$fileName|…]]") && !tagSign.containsMatchIn(fileName)
 
 /** What was typed behind an `@` so far, or null if the cursor is not behind one. */

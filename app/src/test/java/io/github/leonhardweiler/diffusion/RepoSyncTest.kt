@@ -8,6 +8,7 @@ import io.github.leonhardweiler.diffusion.helper.UiHelper
 import io.github.leonhardweiler.diffusion.manager.RepoEnvironment
 import io.github.leonhardweiler.diffusion.manager.RepoSession
 import io.github.leonhardweiler.diffusion.manager.SyncState
+import io.github.leonhardweiler.diffusion.manager.readEntries
 import io.github.leonhardweiler.diffusion.manager.git.commitAll
 import io.github.leonhardweiler.diffusion.manager.git.push
 import io.github.leonhardweiler.diffusion.manager.git.setRemoteUrl
@@ -18,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -152,6 +154,52 @@ class RepoSyncTest : GitFixture() {
         assertEquals(mapOf("old/a.md" to "new/a.md"), made)
         assertEquals(setOf("new/a.md", "old/b.md", "new/b.md"), repo.noteIndex.state.value.notes.keys)
         assertEquals(listOf("a", "b", "another b"), listOf("new/a.md", "old/b.md", "new/b.md").map { git.read(it) })
+    }
+
+    private fun files() = repo.noteIndex.state.value.notes.keys.associateWith { git.read(it) }
+
+    @Test
+    fun whatWasDeletedCanBePutBack() = syncTest {
+        git.write("home/a.md", "a")
+        git.write("b.jpg", "b")
+        storage.rebuildIndex()
+        val before = files()
+
+        val binned = storage.binNotes(listOf("home/a.md", "b.jpg"))
+        assertEquals(emptyMap(), files())
+        storage.syncWithRemote()
+
+        storage.putBack(binned)
+        assertEquals(before, files())
+    }
+
+    @Test
+    fun aMergeTakesTheLinksAlongAndItsUndoKeepsWhatWasTypedSince() = syncTest {
+        git.write("2026-12-20.md", "first")
+        git.write("home/2026-12-21.md", "second")
+        git.write("2026-12-22.md", "see [[2026-12-21.md|second]]")
+        git.write("2026-12-23.md", "too [[2026-12-21.md|second]]")
+        storage.rebuildIndex()
+        val before = files()
+        val entries = repo.readEntries(repo.noteIndex.state.value).last()
+        val parts = entries.filter { it.text in listOf("first", "second") }.asReversed()
+
+        val merge = storage.mergeNotes(parts, entries).getOrThrow()
+
+        assertEquals("home/2026-12-20.md", merge.relativePath)
+        assertEquals(
+            mapOf(
+                "home/2026-12-20.md" to "first\n\nsecond",
+                "2026-12-22.md" to "see [[2026-12-20.md|second]]",
+                "2026-12-23.md" to "too [[2026-12-20.md|second]]",
+            ),
+            files(),
+        )
+
+        storage.changeNote("2026-12-22.md") { "$it typed" }
+        storage.undoMerge(merge)
+
+        assertEquals(before + ("2026-12-22.md" to "see [[2026-12-20.md|second]] typed"), files())
     }
 
     @Test

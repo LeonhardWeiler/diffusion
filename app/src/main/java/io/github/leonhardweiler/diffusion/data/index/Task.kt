@@ -117,6 +117,12 @@ fun dueIn(text: CharSequence, now: LocalDateTime): Due? {
     return due.takeUnless { it.isOver(now) }
 }
 
+/** What [entry] becomes as a task: due when its text says, unless that is over. */
+fun taskFrom(entry: Entry, now: LocalDateTime) = Task(
+    due = dueIn(listOfNotNull(entry.title, entry.ownText).joinToString("\n"), entry.written.at)
+        ?.takeUnless { it.isOver(now) },
+)
+
 /** The day or time that [after] names, if [before] did not name the same. */
 fun newDueIn(before: CharSequence, after: CharSequence, now: LocalDateTime): Due? =
     dueIn(after, now)?.takeIf { it != dueIn(before, now) }

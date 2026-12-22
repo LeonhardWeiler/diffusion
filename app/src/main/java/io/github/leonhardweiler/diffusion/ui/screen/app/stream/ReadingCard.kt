@@ -143,7 +143,7 @@ internal fun ReadingCard(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 current = tagOf(relativePath),
                                 tags = vm.tags.collectAsState().value,
-                                onPick = { move(vm.retagging(relativePath, it)) },
+                                onPick = { move(vm.retagging(listOf(relativePath), it)) },
                                 onRename = { tag, newTag -> move(vm.renaming(tag, newTag)) },
                             )
                         }
