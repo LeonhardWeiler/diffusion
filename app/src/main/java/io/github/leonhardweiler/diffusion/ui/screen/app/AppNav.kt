@@ -18,6 +18,7 @@ import io.github.leonhardweiler.diffusion.ui.screen.app.stream.StreamScreen
 import io.github.leonhardweiler.diffusion.ui.screen.settings.SettingsNav
 import io.github.leonhardweiler.diffusion.ui.utils.crossFade
 import io.github.leonhardweiler.diffusion.ui.utils.slide
+import kotlinx.coroutines.async
 
 @Composable
 fun AppScreen(
@@ -29,10 +30,20 @@ fun AppScreen(
     val context = LocalContext.current
     val shared by MyApp.appModule.shared.collectAsState()
 
-    LaunchedEffect(shared) {
-        if (shared != null && backstack.entries.any { it is AppDestination.Stream }) {
+    val reminded by MyApp.appModule.reminded.collectAsState()
+
+    LaunchedEffect(shared, reminded) {
+        if (shared == null && reminded == null) return@LaunchedEffect
+
+        if (backstack.entries.any { it is AppDestination.Stream }) {
             while (backstack.current !is AppDestination.Stream) backstack.pop()
         }
+
+        val repoId = reminded?.repoId ?: return@LaunchedEffect
+        if (repoId == MyApp.appModule.activeRepo.id) return@LaunchedEffect
+
+        val isThere = MyApp.appModule.appScope.async { MyApp.appModule.repoManager.show(repoId) }.await()
+        if (isThere) onRepoChanged() else MyApp.appModule.reminded.value = null
     }
 
     NavHost(

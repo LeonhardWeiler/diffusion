@@ -14,6 +14,8 @@ import io.github.leonhardweiler.diffusion.helper.UiHelper
 import io.github.leonhardweiler.diffusion.manager.RepoEnvironment
 import io.github.leonhardweiler.diffusion.manager.RepoManager
 import io.github.leonhardweiler.diffusion.manager.RepoSession
+import io.github.leonhardweiler.diffusion.manager.Reminded
+import io.github.leonhardweiler.diffusion.manager.Reminders
 
 class AppModule(val context: Context) {
     val uiHelper: UiHelper by lazy { UiHelper(context) }
@@ -44,6 +46,11 @@ class AppModule(val context: Context) {
 
     /** Waits here until there is a stream, also while the app is still being set up. */
     val shared = MutableStateFlow<Shared?>(null)
+
+    /** Waits here until the stream shows it. */
+    val reminded = MutableStateFlow<Reminded?>(null)
+
+    val reminders: Reminders by lazy { Reminders(context, repoManager, appPreferences) }
 
     val activeRepo: RepoSession get() = repoManager.active.value
 }

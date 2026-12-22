@@ -1,7 +1,6 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
 import android.content.res.Resources
-import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -91,6 +90,8 @@ import io.github.leonhardweiler.diffusion.data.index.isRecording
 import io.github.leonhardweiler.diffusion.data.index.overdue
 import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.data.index.taskFrom
+import io.github.leonhardweiler.diffusion.helper.dateFormatOf
+import io.github.leonhardweiler.diffusion.helper.timeFormatOf
 import io.github.leonhardweiler.diffusion.manager.Player
 import io.github.leonhardweiler.diffusion.manager.VOICE
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
@@ -172,15 +173,12 @@ internal fun rememberEntryFormats(): EntryFormats {
     val clock = rememberClock()
 
     return remember(context, locale, resources) {
-        fun format(skeleton: String) =
-            DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
-
         EntryFormats(
-            time = format(if (DateFormat.is24HourFormat(context)) "Hm" else "hm"),
-            day = format("EEEdMMMM"),
-            dayOfAnotherYear = format("EEEdMMMMyyyy"),
-            month = format("LLLL"),
-            monthOfAnotherYear = format("LLLLyyyy"),
+            time = timeFormatOf(context, locale),
+            day = dateFormatOf("EEEdMMMM", locale),
+            dayOfAnotherYear = dateFormatOf("EEEdMMMMyyyy", locale),
+            month = dateFormatOf("LLLL", locale),
+            monthOfAnotherYear = dateFormatOf("LLLLyyyy", locale),
             resources = resources,
             clock = clock,
         )

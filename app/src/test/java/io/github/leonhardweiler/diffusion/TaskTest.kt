@@ -3,19 +3,26 @@ package io.github.leonhardweiler.diffusion
 import io.github.leonhardweiler.diffusion.data.index.Due
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.Overdue
+import io.github.leonhardweiler.diffusion.data.index.RemindAt
+import io.github.leonhardweiler.diffusion.data.index.Reminder
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
+import io.github.leonhardweiler.diffusion.data.index.between
 import io.github.leonhardweiler.diffusion.data.index.dueIn
 import io.github.leonhardweiler.diffusion.data.index.joined
 import io.github.leonhardweiler.diffusion.data.index.newDueIn
+import io.github.leonhardweiler.diffusion.data.index.nextAfter
 import io.github.leonhardweiler.diffusion.data.index.openTasksOf
 import io.github.leonhardweiler.diffusion.data.index.overdue
+import io.github.leonhardweiler.diffusion.data.index.remindersOf
 import io.github.leonhardweiler.diffusion.data.index.replyOf
 import io.github.leonhardweiler.diffusion.data.index.splitHead
 import io.github.leonhardweiler.diffusion.data.index.taskOf
+import io.github.leonhardweiler.diffusion.data.index.toText
 import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.withTask
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -160,5 +167,40 @@ class TaskTest {
             listOf("late", "today at 6", "today", "whenever, newer", "whenever"),
             openTasksOf(rows).map { it.entry.relativePath },
         )
+    }
+
+    @Test
+    fun a_task_is_remembered_with_its_folder() {
+        val reminders = listOf(Reminder(due(0), "a.md"), Reminder(due(-1, "09:05"), "home/a | b.md"))
+
+        assertEquals(reminders, remindersOf(reminders.toText()))
+        assertEquals(emptyList(), remindersOf(""))
+    }
+
+    @Test
+    fun a_task_reminds_the_day_before_and_the_hour_before() {
+        val both = RemindAt(onDayBefore = LocalTime.of(18, 0), before = Duration.ofHours(1))
+        val none = RemindAt(onDayBefore = null, before = null)
+        fun reminds(due: Due, since: LocalDateTime, now: LocalDateTime, at: RemindAt = both) =
+            listOf(Reminder(due, "a.md")).between(since, now, at).isNotEmpty()
+
+        val six = today.atTime(18, 0)
+        assertEquals(true, reminds(due(1), noon, six))
+        assertEquals(false, reminds(due(1), six, six.plusHours(1)), "once")
+        assertEquals(false, reminds(due(1), noon, six.minusMinutes(1)))
+        assertEquals(false, reminds(due(1), noon, six, none))
+        assertEquals(true, reminds(due(1), noon, today.plusDays(1).atTime(20, 0)), "late, but still that day")
+        assertEquals(false, reminds(due(1), noon, today.plusDays(2).atTime(0, 0)), "too late")
+
+        assertEquals(true, reminds(due(0, "14:00"), noon, today.atTime(13, 0)))
+        assertEquals(true, reminds(due(0, "00:30"), noon.minusDays(1), today.minusDays(1).atTime(23, 30)))
+        assertEquals(false, reminds(due(0, "14:00"), noon, today.atTime(14, 1)), "over")
+
+        fun next(vararg dues: Due, at: RemindAt = both) = dues.map { Reminder(it, "a.md") }.nextAfter(noon, at)
+        assertEquals(six, next(due(3), due(1, "09:00"), due(-1)))
+        assertEquals(today.atTime(13, 0), next(due(1), due(0, "14:00")))
+        assertEquals(today.plusDays(1).atTime(8, 0), next(due(1, "09:00"), at = both.copy(onDayBefore = null)))
+        assertEquals(null, next(due(0), due(0, "12:30")))
+        assertEquals(null, next(due(3), at = none))
     }
 }

@@ -32,5 +32,8 @@ class MyApp : Application() {
             runCatching { appModule.sshKeyStore.sealPlainKeys() }
                 .onFailure { Log.e(TAG, "ssh keys stay in plain text: ${it.javaClass.simpleName}") }
         }
+        appModule.appScope.launch {
+            appModule.reminders.keepUpToDate()
+        }
     }
 }

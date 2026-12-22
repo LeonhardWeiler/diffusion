@@ -54,6 +54,8 @@ Type `@` and a few letters to link to another entry in the middle of a text. `@`
 
 Swipe an entry far to the right to make it a task, and again to make it a plain note. A date or time in your text, such as "tomorrow at 10:00" or "23.12.", never makes a task by itself: the app offers it while you write, and one tap accepts. Tap the date of a task to change or remove it. If you later change the date in the text, the task follows. The button above the message field shows only the open tasks, the most urgent at the bottom; what you send there becomes a task.
 
+A task with a date reminds you at 18:00 the day before, and with a time also 1 hour before. Tapping the notification goes to the task. **Settings → Reminders** changes or switches off both.
+
 Tapping an entry opens it for reading. Tap the text to change it, or the arrows for the large editor. A message you have not sent yet is still there when you come back.
 
 Hold an entry to select it, then tap others to add them. Merging puts them all into the oldest one, in the order they were written, and links to the others lead there. Selected entries can also be tagged, made tasks, copied, shared or deleted together. Swiping an entry far to the left deletes it. Nothing asks before it deletes: "Undo" stays above the message field until you change something else.

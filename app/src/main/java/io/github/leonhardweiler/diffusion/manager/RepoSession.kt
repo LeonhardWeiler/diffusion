@@ -3,6 +3,7 @@ package io.github.leonhardweiler.diffusion.manager
 import android.util.Log
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
+import io.github.leonhardweiler.diffusion.data.index.Reminder
 import io.github.leonhardweiler.diffusion.data.index.holdingFiles
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.data.repo.RepoStore
@@ -11,6 +12,7 @@ import io.github.leonhardweiler.diffusion.ui.model.Cred
 import io.github.leonhardweiler.diffusion.ui.model.GitAuthor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -38,6 +40,9 @@ class RepoSession(
     val noteIndex: NoteIndex = NoteIndex()
 
     val gitManager: GitManager = GitManager(env.context, env.uiHelper)
+
+    /** Null until everything was read. Only kept up to date while somebody collects [entries]. */
+    val reminders = MutableStateFlow<List<Reminder>?>(null)
 
     /** All of them once read, the newest first. */
     @OptIn(ExperimentalCoroutinesApi::class)

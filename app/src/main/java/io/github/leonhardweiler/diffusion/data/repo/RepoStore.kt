@@ -38,6 +38,7 @@ class RepoStore(context: Context) : PreferencesManager(context, "repositories") 
         val syncOnOpenAndClose: BooleanPreference =
             booleanPreference("repo.$id.syncOnOpenAndClose", true)
         val syncOnlyOnWifi: BooleanPreference = booleanPreference("repo.$id.syncOnlyOnWifi", false)
+        val reminders: StringPreference = stringPreference("repo.$id.reminders")
 
         internal fun read(preferences: Preferences) = RepoConfig(
             id = id,
@@ -97,6 +98,7 @@ class RepoStore(context: Context) : PreferencesManager(context, "repositories") 
             prefs.authorEmail.forget()
             prefs.syncOnOpenAndClose.forget()
             prefs.syncOnlyOnWifi.forget()
+            prefs.reminders.forget()
             repoIds.value = kept.joinToString("\n") { it.id }
 
             if (wasActive) activeId.value = kept.firstOrNull()?.id.orEmpty()
