@@ -9,6 +9,7 @@ import io.github.leonhardweiler.diffusion.data.repo.RepoStore
 import io.github.leonhardweiler.diffusion.data.repo.SshKeyStore
 import io.github.leonhardweiler.diffusion.helper.NetworkMonitor
 import io.github.leonhardweiler.diffusion.helper.UiHelper
+import io.github.leonhardweiler.diffusion.manager.RepoEnvironment
 import io.github.leonhardweiler.diffusion.manager.RepoManager
 import io.github.leonhardweiler.diffusion.manager.RepoSession
 
@@ -22,7 +23,17 @@ class AppModule(val context: Context) {
     val sshKeyStore: SshKeyStore by lazy { SshKeyStore(context) }
 
     val repoManager: RepoManager by lazy {
-        RepoManager(repoStore, sshKeyStore, appPreferences)
+        RepoManager(
+            RepoEnvironment(
+                context = context,
+                store = repoStore,
+                keyStore = sshKeyStore,
+                uiHelper = uiHelper,
+                appScope = appScope,
+                awaitOnline = { networkMonitor.awaitOnline() },
+            ),
+            appPreferences,
+        )
     }
 
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

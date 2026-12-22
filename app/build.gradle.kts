@@ -195,6 +195,7 @@ dependencies {
     // unit test
     testImplementation(kotlin("test"))
     testImplementation(kotlin("test-junit"))
+    testImplementation(libs.kotlinx.coroutines.test)
 
     // the profile itself, recorded on a device
     baselineProfile(project(":baselineprofile"))

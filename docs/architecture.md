@@ -23,6 +23,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 ```
 
 - `MyApp.appModule` is a hand-rolled service locator. New singletons go there. No DI framework.
+- `manager/` never reaches for `MyApp`: it takes a `RepoEnvironment`, so `RepoSyncTest` runs a whole sync on the jdk.
 - Writes to storage or git run in `AppModule.appScope`, not `viewModelScope`.
 
 ## Repositories

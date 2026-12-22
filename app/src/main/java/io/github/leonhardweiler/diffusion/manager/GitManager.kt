@@ -1,8 +1,9 @@
 package io.github.leonhardweiler.diffusion.manager
 
+import android.content.Context
 import android.util.Log
-import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.R
+import io.github.leonhardweiler.diffusion.helper.UiHelper
 import io.github.leonhardweiler.diffusion.manager.git.GitEnvironment
 import io.github.leonhardweiler.diffusion.manager.git.MergeConflictException
 import io.github.leonhardweiler.diffusion.manager.git.UnresolvedConflictException
@@ -10,6 +11,7 @@ import io.github.leonhardweiler.diffusion.manager.git.applyCommitTimestamps
 import io.github.leonhardweiler.diffusion.manager.git.cloneRepository
 import io.github.leonhardweiler.diffusion.manager.git.commitAll
 import io.github.leonhardweiler.diffusion.manager.git.isChange
+import io.github.leonhardweiler.diffusion.manager.git.isUnpushed
 import io.github.leonhardweiler.diffusion.manager.git.lastCommit
 import io.github.leonhardweiler.diffusion.manager.git.openRepository
 import io.github.leonhardweiler.diffusion.manager.git.pull
@@ -29,12 +31,10 @@ import java.io.IOException
 import kotlin.Result.Companion.failure
 import kotlin.Result.Companion.success
 
-class GitManager {
+class GitManager(private val context: Context, private val uiHelper: UiHelper) {
     companion object {
         private const val TAG = "GitManager"
     }
-
-    private val uiHelper = MyApp.appModule.uiHelper
 
     private val locker = Mutex()
 
@@ -50,7 +50,7 @@ class GitManager {
     private suspend fun <T> safelyAccessGit(f: suspend () -> T): Result<T> = locker.withLock {
         withContext(Dispatchers.IO) {
             try {
-                GitEnvironment.install(MyApp.appModule.context.filesDir)
+                GitEnvironment.install(context.filesDir)
                 success(f())
             } catch (e: Exception) {
                 val failure = asGitException(e)
@@ -155,7 +155,10 @@ class GitManager {
             }
         }
 
-    suspend fun isChange(): Result<Boolean> = safelyAccessGit { changed(requireGit()) }
+    suspend fun hasLocalChanges(): Result<Boolean> = safelyAccessGit {
+        val git = requireGit()
+        changed(git) || isUnpushed(git)
+    }
 
     private fun changed(git: Git): Boolean = try {
         isChange(git)

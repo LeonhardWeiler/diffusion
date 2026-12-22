@@ -8,22 +8,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class UiHelper(
+open class UiHelper(
     private val context: Context
 ) {
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    fun makeToast(text: String?, duration: Int = Toast.LENGTH_SHORT) {
+    open fun makeToast(text: String?, duration: Int = Toast.LENGTH_SHORT) {
         if (text == null) return
         mainScope.launch {
             Toast.makeText(context, text, duration).show()
         }
     }
 
-    fun getString(@StringRes resId: Int): String =
+    open fun getString(@StringRes resId: Int): String =
         context.getString(resId)
 
-    fun getString(@StringRes resId: Int, vararg formatArgs: Any?): String {
+    open fun getString(@StringRes resId: Int, vararg formatArgs: Any?): String {
         return context.getString(resId, *formatArgs)
     }
 }

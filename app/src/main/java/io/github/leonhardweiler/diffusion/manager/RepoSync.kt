@@ -1,7 +1,6 @@
 package io.github.leonhardweiler.diffusion.manager
 
 import android.util.Log
-import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,13 +20,10 @@ private const val RETRY_AFTER_NETWORK_FAILURE_MS = 1_500L
  */
 internal class RepoSync(
     private val repo: RepoSession,
+    private val env: RepoEnvironment,
     private val refreshLocalChanges: suspend () -> Unit,
     private val rebuildIndex: suspend () -> Result<Unit>,
 ) {
-    private val uiHelper = MyApp.appModule.uiHelper
-
-    private val networkMonitor = MyApp.appModule.networkMonitor
-
     private val gitManager: GitManager get() = repo.gitManager
 
     private val _state: MutableStateFlow<SyncState> = MutableStateFlow(SyncState.Idle)
@@ -72,13 +68,13 @@ internal class RepoSync(
 
         var pulledFiles = false
 
-        if (hasRemote && !networkMonitor.awaitOnline()) {
+        if (hasRemote && !env.awaitOnline()) {
             hasRemote = false
 
             // one that was asked for gets an answer; one that ran by itself
             // says nothing, since the dot already says the notes are still here
             if (announceErrors) {
-                fail(uiHelper.getString(R.string.error_no_network))
+                fail(env.uiHelper.getString(R.string.error_no_network))
             } else {
                 Log.d(TAG, "sync: no network, and nobody asked")
             }
