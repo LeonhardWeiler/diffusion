@@ -13,7 +13,6 @@ import io.github.leonhardweiler.diffusion.ui.navigation.rememberBackstack
 import io.github.leonhardweiler.diffusion.ui.destination.AppDestination
 import io.github.leonhardweiler.diffusion.ui.destination.SettingsDestination
 import io.github.leonhardweiler.diffusion.ui.screen.app.edit.EditScreen
-import io.github.leonhardweiler.diffusion.ui.screen.app.grid.GridScreen
 import io.github.leonhardweiler.diffusion.ui.screen.app.stream.StreamScreen
 import io.github.leonhardweiler.diffusion.ui.screen.settings.SettingsNav
 import io.github.leonhardweiler.diffusion.ui.utils.crossFade
@@ -50,22 +49,13 @@ fun AppScreen(
         backstack = backstack,
         transition = ::appTransition,
     ) {
-        val openSettings = {
-            backstack.navigate(AppDestination.Settings(SettingsDestination.Main))
-        }
         val openEditor = { relativePath: String ->
             backstack.navigate(AppDestination.Edit(relativePath))
         }
 
         when (it) {
             is AppDestination.Stream -> StreamScreen(
-                onSettingsClick = openSettings,
-                onBrowseClick = { backstack.navigate(AppDestination.Grid) },
-                onEditClick = openEditor,
-            )
-
-            is AppDestination.Grid -> GridScreen(
-                onSettingsClick = openSettings,
+                onSettingsClick = { backstack.navigate(AppDestination.Settings(SettingsDestination.Main)) },
                 onEditClick = openEditor,
             )
 

@@ -1,4 +1,4 @@
-package io.github.leonhardweiler.diffusion.ui.screen.app.grid
+package io.github.leonhardweiler.diffusion.ui.component
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -40,6 +40,8 @@ import io.github.leonhardweiler.diffusion.manager.SyncState.Ok
 import io.github.leonhardweiler.diffusion.manager.SyncState.Pull
 import io.github.leonhardweiler.diffusion.manager.SyncState.Push
 import io.github.leonhardweiler.diffusion.manager.SyncState.Starting
+
+private val ButtonSize = 35.dp
 
 private val ChangeDotSize = 8.dp
 

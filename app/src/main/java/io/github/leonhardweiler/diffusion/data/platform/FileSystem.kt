@@ -173,10 +173,6 @@ sealed class NodeFs(
             }
         }
 
-        fun createFile(name: String): Result<Unit> = toResult {
-            pathFs.resolve(name).createFile()
-        }
-
         @OptIn(ExperimentalPathApi::class)
         override fun delete(): Result<Unit> = toResult {
             pathFs.deleteRecursively()

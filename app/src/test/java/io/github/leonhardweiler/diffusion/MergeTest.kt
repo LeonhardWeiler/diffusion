@@ -5,13 +5,13 @@ import io.github.leonhardweiler.diffusion.data.index.entryOf
 import io.github.leonhardweiler.diffusion.data.index.merged
 import io.github.leonhardweiler.diffusion.data.index.repointed
 import io.github.leonhardweiler.diffusion.data.index.writtenIn
-import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
+import io.github.leonhardweiler.diffusion.data.index.NoteHeader
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class MergeTest {
     private fun entry(name: String, file: String): Entry =
-        entryOf(NoteHeader(name, 0, 0, name), writtenIn("2026-12-22")!!, file)
+        entryOf(NoteHeader(name, 0), writtenIn("2026-12-22")!!, file)
 
     private fun merge(vararg files: Pair<String, String>, others: List<Entry> = emptyList()) = merged(
         files.map { (name, file) -> entry(name, file) to file },

@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,7 +74,7 @@ import io.github.leonhardweiler.diffusion.helper.openFileWithAnotherApp
 import io.github.leonhardweiler.diffusion.helper.shareWithAnotherApp
 import io.github.leonhardweiler.diffusion.helper.uriOf
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
-import io.github.leonhardweiler.diffusion.ui.screen.app.grid.SyncButton
+import io.github.leonhardweiler.diffusion.ui.component.SyncButton
 import io.github.leonhardweiler.diffusion.ui.viewmodel.StreamViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
@@ -118,7 +117,6 @@ private val NoGlow = { 0f }
 @Composable
 fun StreamScreen(
     onSettingsClick: () -> Unit,
-    onBrowseClick: () -> Unit,
     onEditClick: (relativePath: String) -> Unit,
 ) {
     val vm = viewModel<StreamViewModel>().let { rememberSaveable(it, saver = it.searchSaver) { it } }
@@ -257,7 +255,6 @@ fun StreamScreen(
                         vm.openSearch()
                     },
                     onSettingsClick = onSettingsClick,
-                    onBrowseClick = onBrowseClick,
                 )
             },
         ) { padding ->
@@ -573,7 +570,6 @@ private fun StreamTopBar(
     onBack: (() -> Unit)?,
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    onBrowseClick: () -> Unit,
 ) {
     TopAppBar(
         title = {
@@ -590,12 +586,6 @@ private fun StreamTopBar(
                 SimpleIcon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = stringResource(R.string.search),
-                )
-            }
-            IconButton(onClick = onBrowseClick) {
-                SimpleIcon(
-                    imageVector = Icons.Rounded.Folder,
-                    contentDescription = stringResource(R.string.browse_files),
                 )
             }
             IconButton(onClick = onSettingsClick) {

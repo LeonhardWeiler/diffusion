@@ -13,7 +13,7 @@ import io.github.leonhardweiler.diffusion.data.index.streamOf
 import io.github.leonhardweiler.diffusion.data.index.writtenAt
 import io.github.leonhardweiler.diffusion.data.index.writtenIn
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
-import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
+import io.github.leonhardweiler.diffusion.data.index.NoteHeader
 import io.github.leonhardweiler.diffusion.utils.toResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

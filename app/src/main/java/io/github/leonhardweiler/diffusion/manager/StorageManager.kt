@@ -7,10 +7,8 @@ import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.LIMIT_FILE_SIZE
 import io.github.leonhardweiler.diffusion.data.index.Note
-import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
 import io.github.leonhardweiler.diffusion.data.index.freeName
-import io.github.leonhardweiler.diffusion.data.index.generateUid
 import io.github.leonhardweiler.diffusion.data.index.merged
 import io.github.leonhardweiler.diffusion.data.index.nameAt
 import io.github.leonhardweiler.diffusion.data.index.repointed
@@ -18,7 +16,7 @@ import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.data.index.withFiles
 import io.github.leonhardweiler.diffusion.helper.getParentPath
 import io.github.leonhardweiler.diffusion.manager.git.mergeTexts
-import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
+import io.github.leonhardweiler.diffusion.data.index.NoteHeader
 import io.github.leonhardweiler.diffusion.utils.toResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,8 +33,6 @@ import kotlin.Result.Companion.failure
 import kotlin.Result.Companion.success
 
 private const val TAG = "StorageManager"
-
-private const val GIT_KEEP = ".gitkeep"
 
 private const val WRITE_TEMP = ".git/diffusion-write"
 
@@ -162,7 +158,7 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
     suspend fun updateNote(note: Note, base: String): Result<Note> = locker.withLock {
         Log.d(TAG, "updateNote: ${note.relativePath}")
 
-        val file = note.toFileFs(repoPath)
+        val file = NodeFs.File.fromPath(repoPath, note.relativePath)
         val onDisk = toResult { if (file.exist()) file.readText() else base }
             .orComplain(R.string.error_write_file)
             .getOrElse { return@withLock failure(it) }
@@ -178,17 +174,6 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
         }
 
         update { writeNote(stored).map { stored } }
-    }
-
-    suspend fun createNote(note: Note): Result<Unit> = locker.withLock {
-        Log.d(TAG, "createNote: $note")
-
-        update {
-            note.toFileFs(repoPath).create().orComplain(R.string.error_create_file)
-                .onFailure { return@update failure(it) }
-
-            writeNote(note)
-        }
     }
 
     private val draftFile get() = NodeFs.File.fromPath(repoPath, DRAFT)
@@ -243,7 +228,7 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
                 val names = moves.values.map { it.substringAfterLast("/") }
 
                 createFolderOf(path).onFailure { return@update undo(it) }
-                writeNote(Note.new(relativePath = path, content = withFiles(text, names)))
+                writeNote(Note(relativePath = path, content = withFiles(text, names)))
                     .onFailure { return@update undo(it) }
                 path
             }
@@ -256,7 +241,7 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
     private fun headerOf(relativePath: String): NoteHeader {
         val file = NodeFs.File.fromPath(repoPath, relativePath)
 
-        return NoteHeader(relativePath, file.lastModifiedTime().toMillis(), generateUid(), file.fullName)
+        return NoteHeader(relativePath, file.lastModifiedTime().toMillis())
     }
 
     /** From the old path to the new one. Returns the moves that were made. */
@@ -353,18 +338,12 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
         }
     }
 
-    private fun createFolderOf(relativePath: String): Result<Unit> {
-        val path = getParentPath(relativePath)
-        if (path in index.state.value.folders) return success(Unit)
-
-        val folder = NoteFolder.new(relativePath = path)
-        return folder.toFolderFs(repoPath).create()
+    private fun createFolderOf(relativePath: String): Result<Unit> =
+        NodeFs.Folder.fromPath(repoPath, getParentPath(relativePath)).create()
             .orComplain(R.string.error_create_folder)
-            .onSuccess { index.putFolder(folder) }
-    }
 
     private fun writeNote(note: Note): Result<Unit> {
-        val file = note.toFileFs(repoPath)
+        val file = NodeFs.File.fromPath(repoPath, note.relativePath)
 
         return file.write(note.content, temp = NodeFs.File.fromPath(repoPath, WRITE_TEMP))
             .orComplain(R.string.error_write_file)
@@ -374,133 +353,11 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
             }
     }
 
-    suspend fun deleteNote(relativePath: String): Result<Unit> = deleteNotes(listOf(relativePath))
-
-    suspend fun deleteNotes(relativePaths: List<String>): Result<Unit> = locker.withLock {
-        Log.d(TAG, "deleteNotes: ${relativePaths.size}")
-
-        update {
-            val deleted = relativePaths.filter { relativePath ->
-                val file = NodeFs.File.fromPath(repoPath, relativePath)
-                file.delete().orComplain(R.string.error_delete_file, file.path).isSuccess
-            }
-
-            index.removeNotesAt(deleted)
-            success(Unit)
-        }
-    }
-
-    suspend fun renameNote(note: Note, newRelativePath: String): Result<Unit> = locker.withLock {
-        Log.d(TAG, "renameNote: ${note.relativePath} -> $newRelativePath")
-
-        if (note.relativePath == newRelativePath) return@withLock success(Unit)
-
-        val target = NodeFs.File.fromPath(repoPath, newRelativePath)
-        if (target.exist()) {
-            return@withLock complain(R.string.error_file_already_exist, newRelativePath)
-        }
-
-        missingParent(newRelativePath)?.let {
-            return@withLock complain(R.string.error_folder_not_found, it)
-        }
-
-        update {
-            NodeFs.File.fromPath(repoPath, note.relativePath).moveTo(target.path)
-                .onFailure { return@update failure(it) }
-
-            index.moveNote(
-                oldRelativePath = note.relativePath,
-                note = Note(
-                    relativePath = newRelativePath,
-                    content = note.content,
-                    lastModifiedTimeMillis = note.lastModifiedTimeMillis,
-                    id = note.id,
-                )
-            )
-
-            success(Unit)
-        }
-    }
-
-    suspend fun createNoteFolder(noteFolder: NoteFolder): Result<Unit> = locker.withLock {
-        Log.d(TAG, "createNoteFolder: $noteFolder")
-
-        update {
-            val folder = noteFolder.toFolderFs(repoPath)
-            folder.create().orComplain(R.string.error_create_folder)
-                .onFailure { return@update failure(it) }
-
-            // git has no empty folders
-            folder.createFile(GIT_KEEP).onFailure {
-                Log.e(TAG, "could not create $GIT_KEEP in ${folder.path}: ${it.message}")
-            }
-
-            index.putFolder(noteFolder)
-
-            success(Unit)
-        }
-    }
-
-    suspend fun renameNoteFolder(
-        noteFolder: NoteFolder,
-        newRelativePath: String
-    ): Result<Unit> = locker.withLock {
-        Log.d(TAG, "renameNoteFolder: ${noteFolder.relativePath} -> $newRelativePath")
-
-        val oldPath = noteFolder.relativePath
-        if (oldPath == newRelativePath) return@withLock success(Unit)
-
-        if (newRelativePath.startsWith("$oldPath/")) {
-            return@withLock complain(R.string.error_folder_into_itself)
-        }
-
-        val target = NodeFs.Folder.fromPath(repoPath, newRelativePath)
-        if (target.exist()) {
-            return@withLock complain(R.string.error_folder_already_exist, newRelativePath)
-        }
-
-        missingParent(newRelativePath)?.let {
-            return@withLock complain(R.string.error_folder_not_found, it)
-        }
-
-        update {
-            NodeFs.Folder.fromPath(repoPath, oldPath).moveTo(target.path)
-                .onFailure { return@update failure(it) }
-
-            index.moveFolder(noteFolder, newRelativePath)
-
-            success(Unit)
-        }
-    }
-
-    private fun missingParent(relativePath: String): String? =
-        getParentPath(relativePath).takeIf {
-            it.isNotEmpty() && !NodeFs.Folder.fromPath(repoPath, it).exist()
-        }
-
     private fun complain(@StringRes text: Int, vararg args: Any?): Result<Unit> {
         val message = uiHelper.getString(text, *args)
         Log.e(TAG, message)
         uiHelper.makeToast(message)
         return failure(Exception(message))
-    }
-
-    suspend fun deleteNoteFolder(noteFolder: NoteFolder): Result<Unit> =
-        deleteNoteFolders(listOf(noteFolder))
-
-    suspend fun deleteNoteFolders(noteFolders: List<NoteFolder>): Result<Unit> = locker.withLock {
-        Log.d(TAG, "deleteNoteFolders: ${noteFolders.size}")
-
-        update {
-            val deleted = noteFolders.filter { noteFolder ->
-                val folder = noteFolder.toFolderFs(repoPath)
-                folder.delete().orComplain(R.string.error_delete_folder).isSuccess
-            }
-
-            index.removeFolders(deleted)
-
-            success(Unit)
-        }
     }
 
     private fun NodeFs.File.dateBy(note: Note) =

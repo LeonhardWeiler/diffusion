@@ -17,7 +17,7 @@ import io.github.leonhardweiler.diffusion.data.index.streamOf
 import io.github.leonhardweiler.diffusion.data.index.tagNamed
 import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.writtenIn
-import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
+import io.github.leonhardweiler.diffusion.data.index.NoteHeader
 import kotlinx.coroutines.test.runTest
 import java.time.LocalDateTime
 import kotlin.test.Test
@@ -26,12 +26,7 @@ import kotlin.test.assertEquals
 class StreamTest {
     private val noon = LocalDateTime.of(2026, 12, 22, 12, 0)
 
-    private fun header(path: String, changed: Long = 0) = NoteHeader(
-        relativePath = path,
-        lastModifiedTimeMillis = changed,
-        id = 0,
-        fileName = path.substringAfterLast("/"),
-    )
+    private fun header(path: String, changed: Long = 0) = NoteHeader(relativePath = path, lastModifiedTimeMillis = changed)
 
     @Test
     fun the_name_of_a_file_says_when_it_was_written() {

@@ -4,13 +4,11 @@
     <!-- Labels for icon only buttons, announced by screen readers -->
     <string name="back">Back</string>
     <string name="more_options">More options</string>
-    <string name="clear_search">Clear search</string>
     <string name="clear_selection">Clear selection</string>
     <string name="open_in_browser">Open in browser</string>
     <string name="decrease_text_size">Decrease text size</string>
     <string name="increase_text_size">Increase text size</string>
 
-    <string name="browse_files">Files</string>
     <string name="send">Send</string>
     <string name="open_large_editor">Open the large editor</string>
     <string name="close">Close</string>
@@ -106,9 +104,6 @@
     <string name="system_theme">System</string>
     <string name="light_theme">Light</string>
     <string name="dark_theme">Dark</string>
-    <string name="new_folder_label">New folder name</string>
-    <string name="create_new_folder">Create new folder</string>
-    <string name="create_new_note">Create new note</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="save">Save</string>
@@ -116,7 +111,6 @@
     <string name="settings">Settings</string>
     <string name="sync_with_remote">Sync with the remote</string>
     <string name="sync_not_synced">%1$s — changes not synced yet</string>
-    <string name="search_in_notes">Search in notes</string>
     <string name="user_interface">User interface</string>
     <string name="repository">Repository</string>
     <string name="remote_url">Remote url</string>
@@ -144,9 +138,6 @@
     <string name="report_an_issue">Report an issue</string>
     <string name="source_code">Source code</string>
     <string name="copy_all_logs">Copy all logs</string>
-    <string name="note_name">Note name</string>
-    <string name="delete_this_folder">Delete this folder</string>
-    <string name="parent_folder">Parent folder</string>
     <string name="theme">Theme</string>
     <string name="reminders">Reminders</string>
     <string name="remind_on_day_before">The day before a task is due</string>
@@ -158,15 +149,10 @@
     <string name="hours_before_2">2 hours before</string>
     <string name="notifications_blocked">Notifications are blocked</string>
     <string name="notifications_allow">Allow them in the settings of the device</string>
-    <string name="delete_this_file">Delete this file</string>
-    <string name="select_multiple_notes">Select multiple</string>
-    <string name="select_all">Select all</string>
     <string name="error_invalid_link">Invalid link, can\'t open it</string>
     <string name="error_file_already_exist">There is already a file called %1$s</string>
-    <string name="error_create_file">Can\'t create file: %1$s</string>
     <string name="error_note_not_found">This note is no longer there</string>
     <string name="open_with_another_app">Open with</string>
-    <string name="open_with_another_app_action">Open with another app</string>
     <string name="error_note_too_large">%1$s is too large to open here. Use another app for it.</string>
     <string name="error_too_large_together">Together they are too large for 1 note</string>
     <string name="error_no_app_for_file">No app on this device can open %1$s</string>
@@ -193,15 +179,7 @@
     <string name="set_up_remote_question">This repository has no remote yet. Set one up now, so notes can be synced?</string>
     <string name="error_open_repo">can\'t open repository: %1$s</string>
     <string name="error_write_file">Can\'t write file: %1$s</string>
-    <string name="error_empty_name">A name is needed</string>
-    <string name="error_names_folder">That names a folder, not a file in it</string>
-    <string name="error_invalid_character">A name cannot hold \"%1$s\"</string>
-    <string name="error_path_above_root">A note has to stay inside the repository</string>
     <string name="error_folder_not_found">There is no folder named %1$s</string>
-    <string name="error_folder_already_exist">There is already a folder called %1$s</string>
-    <string name="error_folder_into_itself">A folder cannot be moved into itself</string>
-    <string name="rename_or_move">Rename or move</string>
-    <string name="new_path_label">New name or path</string>
     <string name="about">About</string>
     <string name="open_repo">Open local repository</string>
     <string name="clone_remote_repo">Clone remote repository</string>
@@ -217,29 +195,6 @@
     <string name="error_not_a_repository">This folder is not a git repository. Choose a folder that contains a .git directory, or clone one instead.</string>
     <string name="error_path_not_directory">The path is not a directory</string>
     <string name="error_path_not_empty">The folder is not empty</string>
-    <string name="error_delete_folder">Can\'t delete folder: %1$s</string>
-
-    <string name="confirm_delete_note">Delete %1$s?</string>
-    <string name="confirm_delete_folder">Delete %1$s and everything in it?</string>
-
-    <plurals name="confirm_delete_selection">
-        <item quantity="one">Delete the selected note?</item>
-        <item quantity="other">Delete the %1$d selected notes?</item>
-    </plurals>
-
-    <!-- only when the selection holds at least one folder, which is the delete
-         that takes more than what is marked -->
-    <plurals name="confirm_delete_selection_with_folders">
-        <item quantity="one">Delete the selected folder, and everything in it?</item>
-        <item quantity="other">Delete the %1$d selected rows, and everything in the folders among them?</item>
-    </plurals>
-
-    <plurals name="delete_selected_notes">
-        <item quantity="one">Delete the selected row</item>
-        <item quantity="other">Delete the selected rows</item>
-    </plurals>
-
-
 
     <string name="edit_note">Edit the note</string>
     <string name="view_note">View the note</string>
