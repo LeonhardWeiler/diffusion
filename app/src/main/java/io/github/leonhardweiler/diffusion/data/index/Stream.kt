@@ -22,6 +22,7 @@ data class Entry(
     val written: Written,
     val title: String?,
     val text: String,
+    val isNote: Boolean,
 ) {
     val tag: String? get() = tagOf(relativePath)
     val day: LocalDate get() = written.at.toLocalDate()
@@ -59,7 +60,7 @@ fun writtenAt(millis: Long, zone: ZoneId = ZoneId.systemDefault()) =
 
 /** [head] is the start of the file, or null if it is no text. */
 fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
-    if (head == null) return Entry(header.relativePath, written, title = header.fileName, text = "")
+    if (head == null) return Entry(header.relativePath, written, title = header.fileName, text = "", isNote = false)
 
     val text = head.trim()
     val firstLine = text.lineSequence().first()
@@ -69,6 +70,7 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
         written = written,
         title = firstLine.removePrefix("# ").trim(),
         text = text.removePrefix(firstLine).trim(),
+        isNote = true,
     )
 
     val ownName = datedName.matchEntire(header.nameWithoutExtension())
@@ -80,6 +82,7 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
         written = written,
         title = ownName.takeUnless { it.isEmpty() || it.all(Char::isDigit) },
         text = text,
+        isNote = true,
     )
 }
 
@@ -95,7 +98,7 @@ suspend fun streamOf(
 ) {
     val sorted = dated.sortedWith(
         compareByDescending<Pair<NoteHeader, Written>> { it.second.at }
-            .thenByDescending { it.first.relativePath }
+            .thenByDescending { it.first.relativePath.substringBeforeLast('.') }
     )
     val entries = known.toMutableMap()
 
@@ -113,4 +116,17 @@ suspend fun streamOf(
     }
 
     if (fresh.isEmpty() && changed.isEmpty()) emitRead()
+}
+
+sealed interface StreamRow {
+    data class Day(val day: LocalDate) : StreamRow
+    data class Message(val entry: Entry) : StreamRow
+}
+
+/** The heading of a day comes after its [entries], as the list is drawn from the bottom up. */
+fun rowsOf(entries: List<Entry>): List<StreamRow> = buildList {
+    entries.forEachIndexed { i, entry ->
+        add(StreamRow.Message(entry))
+        if (entries.getOrNull(i + 1)?.day != entry.day) add(StreamRow.Day(entry.day))
+    }
 }

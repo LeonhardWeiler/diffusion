@@ -1,10 +1,7 @@
 package io.github.leonhardweiler.diffusion.ui.viewmodel.edit
 
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.runtime.Composable
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.data.index.Note
-import io.github.leonhardweiler.diffusion.ui.viewmodel.viewModelFactory
 
 class MarkDownVM(note: Note) : TextVM(note) {
     override val inputTransformation = InputTransformation {
@@ -32,7 +29,3 @@ class MarkDownVM(note: Note) : TextVM(note) {
         saveNow()
     }
 }
-
-@Composable
-fun newMarkDownVM(note: Note): MarkDownVM =
-    viewModel<MarkDownVM>(factory = viewModelFactory { MarkDownVM(note) })

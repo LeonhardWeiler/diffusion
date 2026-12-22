@@ -5,6 +5,9 @@ import kotlinx.parcelize.Parcelize
 
 sealed interface AppDestination : Parcelable {
     @Parcelize
+    data object Stream : AppDestination
+
+    @Parcelize
     data object Grid : AppDestination
 
     @Parcelize

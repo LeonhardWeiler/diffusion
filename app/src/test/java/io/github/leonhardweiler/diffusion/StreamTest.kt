@@ -1,9 +1,11 @@
 package io.github.leonhardweiler.diffusion
 
 import io.github.leonhardweiler.diffusion.data.index.Entry
+import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.entryOf
 import io.github.leonhardweiler.diffusion.data.index.messageName
+import io.github.leonhardweiler.diffusion.data.index.rowsOf
 import io.github.leonhardweiler.diffusion.data.index.streamOf
 import io.github.leonhardweiler.diffusion.data.index.writtenIn
 import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
@@ -96,5 +98,34 @@ class StreamTest {
         shown.clear()
         show(dated.drop(1).map { (header, at) -> header.copy(lastModifiedTimeMillis = 1) to at }, "three")
         assertEquals(listOf(99), shown.map { it.size })
+    }
+
+    @Test
+    fun messages_of_the_same_second_stay_in_the_order_they_were_sent() = runTest {
+        val sent = listOf("2026-12-22 12.00.00.md", "2026-12-22 12.00.00 2.md", "2026-12-22 12.00.00 3.md")
+
+        streamOf(
+            dated = sent.map { header(it) to Written(noon, true) },
+            known = emptyMap(),
+            read = { chunk -> chunk.associate { (header, at) -> header.relativePath to (0L to entryOf(header, at, "")) } },
+            emit = { entries -> assertEquals(sent.reversed(), entries.map { it.relativePath }) },
+        )
+    }
+
+    @Test
+    fun a_day_has_1_heading_above_its_oldest_entry() {
+        val entries = listOf(0L, 1, 24, 72).map {
+            entryOf(header("n$it.md"), Written(noon.minusHours(it), true), "")
+        }
+        val (now, before, yesterday, earlier) = entries.map(StreamRow::Message)
+
+        assertEquals(
+            listOf(
+                now, before, StreamRow.Day(noon.toLocalDate()),
+                yesterday, StreamRow.Day(yesterday.entry.day),
+                earlier, StreamRow.Day(earlier.entry.day),
+            ),
+            rowsOf(entries),
+        )
     }
 }

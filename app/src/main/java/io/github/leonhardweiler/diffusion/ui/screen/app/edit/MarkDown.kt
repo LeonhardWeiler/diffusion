@@ -126,6 +126,7 @@ fun MarkDownContent(
         GenericTextField(
             vm = vm,
             scrollState = writeScrollState,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }

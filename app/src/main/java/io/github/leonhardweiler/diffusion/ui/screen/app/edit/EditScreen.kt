@@ -23,55 +23,32 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.R
-import io.github.leonhardweiler.diffusion.data.index.Note
-import io.github.leonhardweiler.diffusion.manager.ExtensionType
-import io.github.leonhardweiler.diffusion.manager.extensionType
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.MarkDownVM
-import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.newEditViewModel
-import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.newMarkDownVM
-
-private const val TAG = "EditScreen"
+import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
+import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.textViewModel
 
 @Composable
 fun EditScreen(
     relativePath: String,
     onFinished: () -> Unit,
 ) {
-    var note by remember { mutableStateOf<Note?>(null) }
-
-    LaunchedEffect(relativePath) {
-        note = MyApp.appModule.activeRepo.storageManager.openNote(relativePath)
-        if (note == null) onFinished()
-    }
-
-    note?.let { Editor(it, onFinished) }
+    textViewModel(relativePath, onMissing = onFinished)?.let { Editor(it, onFinished) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Editor(
-    note: Note,
+    vm: TextVM,
     onFinished: () -> Unit,
 ) {
-    val vm = when (extensionType(note.fileExtension().text)) {
-        ExtensionType.Markdown -> newMarkDownVM(note)
-        else -> newEditViewModel(note)
-    }
-
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.saveNow()
     }
@@ -170,6 +147,7 @@ private fun Editor(
                     GenericTextField(
                         vm = vm,
                         scrollState = writeScrollState,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }

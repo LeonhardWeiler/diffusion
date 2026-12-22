@@ -1,0 +1,91 @@
+package io.github.leonhardweiler.diffusion.ui.screen.app.stream
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import io.github.leonhardweiler.diffusion.R
+import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
+
+private const val MAX_LINES = 6
+
+@Composable
+internal fun MessageInput(
+    draft: TextFieldState,
+    onSend: () -> Unit,
+    onExpand: () -> Unit,
+) {
+    val hasText by remember(draft) { derivedStateOf { draft.text.isNotBlank() } }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp))
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        BasicTextField(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
+            state = draft,
+            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            decorator = { field ->
+                Box {
+                    if (draft.text.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.write_something),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    field()
+                }
+            },
+        )
+
+        if (hasText) {
+            IconButton(onClick = onExpand) {
+                SimpleIcon(
+                    imageVector = Icons.Rounded.OpenInFull,
+                    contentDescription = stringResource(R.string.open_large_editor),
+                )
+            }
+            IconButton(onClick = onSend) {
+                SimpleIcon(
+                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                    contentDescription = stringResource(R.string.send),
+                )
+            }
+        }
+    }
+}
