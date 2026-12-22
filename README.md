@@ -36,9 +36,7 @@ Other similar apps, such as [gittasks](https://github.com/christianjann/gittasks
 
 ## Goals & Non-goals
 
-The primary goal of this project is to sync notes through a Git repository using SSH keys, while providing a file browser and a basic Markdown editor. The editor is by far the largest part of the project, and it may eventually become a separate component or even be removed. The goal is not to support as many file types as possible, but to provide the functionality that a note-syncing app actually needs.
-
-The editor might change in the future, but the file browser will remain. I believe that your files and their Git status belong in the same place.
+The primary goal of this project is to write something down as fast as in a chat with yourself, and to keep it as plain files in a Git repository, synced using SSH keys. The editor is by far the largest part of the project, and it may eventually become a separate component or even be removed. The goal is not to support as many file types as possible, but to provide the functionality that a note-syncing app actually needs.
 
 ## Functionality
 
@@ -46,7 +44,11 @@ To add a repository to Diffusion, you can either clone a repository or open an e
 
 Diffusion holds as many repositories as you set up. They are listed under **Settings → Repositories**, each with its own cloud button — tapping it syncs that repository, and a dot on it means that repository has changes the remote has not seen. The gear beside a repository leads to everything that belongs to it alone: its commit author, its remote, the SSH key it uses (with buttons to copy or replace it), where its folder is, and whether it syncs on its own. The plus under the list adds another one.
 
-The file browser always shows exactly one repository. Tapping a repository in that list switches to it. Closing a repository only makes Diffusion forget where it is; the folder and its notes stay untouched.
+The app opens in a stream of everything you wrote, the newest at the bottom. Each message becomes a file of its own, so you never have to name or file anything. An entry stays where it was first written, also when you change it later: at the date in its file name, or else on the day the file was added to the repository. The folder of a note is shown as its tag.
+
+Tapping an entry opens it for reading. Tap the text to change it, or the arrows for the large editor. A message you have not sent yet is still there when you come back.
+
+The folder button leads to the file browser and the search. The app always shows exactly one repository. Tapping a repository in that list switches to it. Closing a repository only makes Diffusion forget where it is; the folder and its notes stay untouched.
 
 SSH keys are kept apart from the repositories, because two repositories on the same host usually share one deploy key. When you set up a repository, every key already on the device is offered, named by its `SHA256:` fingerprint — the same one your Git host shows next to a deploy key. A key is dropped once no repository uses it anymore, unless you have no repositories left at all, so that setting one up again does not cost you another deploy key.
 

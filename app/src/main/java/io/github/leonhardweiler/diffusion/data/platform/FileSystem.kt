@@ -30,6 +30,7 @@ import kotlin.io.path.extension
 import kotlin.io.path.fileSize
 import kotlin.io.path.forEachDirectoryEntry
 import kotlin.io.path.getLastModifiedTime
+import kotlin.io.path.inputStream
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isExecutable
 import kotlin.io.path.isHidden
@@ -99,6 +100,18 @@ sealed class NodeFs(
             toResult { pathFs.setLastModifiedTime(FileTime.fromMillis(timeMillis)) }
 
         fun readText(): String = pathFs.readText()
+
+        /** The first [bytes] of the text, without the character they may cut in half. */
+        fun readHead(bytes: Int): String = pathFs.inputStream().use { input ->
+            val head = ByteArray(bytes)
+            var size = 0
+            while (size < bytes) {
+                val read = input.read(head, size, bytes - size)
+                if (read < 0) break
+                size += read
+            }
+            String(head, 0, size).let { if (size == bytes) it.trimEnd('\uFFFD') else it }
+        }
     }
 
     class Folder(

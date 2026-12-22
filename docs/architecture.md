@@ -6,7 +6,8 @@ Notes that are simply there: the app starts at once, a list never stutters, a ke
 
 ## Scope
 
-- Syncing notes through a git repository over ssh, a file browser and a basic Markdown editor. The reasons are in the [README](../README.md#goals--non-goals).
+- One stream of entries that syncs through a git repository over ssh, with a basic Markdown editor for the long ones. The reasons are in the [README](../README.md#goals--non-goals).
+- The file browser goes once the stream can do everything it does (#57).
 - No native code: JGit with jsch, and bouncycastle because Android has no ed25519 in its JCA. Unit tests on the jdk stay green without it.
 
 ## Layers
@@ -59,6 +60,19 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   so notes are written while a sync waits for the network. `mergeFetched` commits those first.
 - A note's date is its file mtime. `applyCommitTimestamps` stamps files after clone and pull
   (only what the pull wrote) and writes the new times into the git index too.
+
+## Stream
+
+- One file per message, named by the second it was sent. An entry stands where it was first written and never moves:
+  at the date in its file name, else at the commit that added it, never at its mtime.
+  A file that is not committed yet uses its mtime until the app starts again.
+- The tag of an entry is its folder, for now. Only `tagOf` knows that.
+- `NoteIndex` holds no text, `StreamViewModel` holds the first 2000 bytes of every note, read newest first.
+- Undated files appear only once git said when they came, so nothing jumps.
+- The half-written message lives in `.git/diffusion-draft`, so it is neither synced nor backed up.
+  A sent text stays in it until its file is written: an interruption can leave a message twice, never lose it.
+- A tapped entry opens in a card to be read: the keyboard is open, but the field takes no input until the text is tapped.
+  It keeps the focus for that; a read-only field would close the keyboard.
 
 ## Sync
 
@@ -136,6 +150,6 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - `debug` (`.debug`) and `nightly` (`.nightly`, shrunk like the release) are signed with the committed `nightly-signing-key.jks`, so they install over each other on every machine. `release` stays unsigned unless the key is passed in, as `release.yml` does.
 - `assembleNightly` belongs to the checks because only R8 shows whether JGit and jsch survive it. Both load classes by name, so `proguard-rules.pro` keeps all of them.
 - `:baselineprofile` must declare the app's build types, including `nightly`.
-- The baseline profile is committed in `app/src/main/generated/baselineProfiles/`, so release and nightly share it. `generateBaselineProfile` runs on every connected device and installs the release id over what is there: connect only the emulator, set up a repository with folders in that app first.
+- The baseline profile is committed in `app/src/main/generated/baselineProfiles/`, so release and nightly share it. `generateBaselineProfile` runs on every connected device and installs the release id over what is there: connect only the emulator, set up a repository with folders in that app first. Gradle uninstalls it after the release recording, so the nightly one finds an empty app and fails; leave it out with `-x :baselineprofile:connectedNonMinifiedNightlyAndroidTest -x :baselineprofile:collectNonMinifiedNightlyBaselineProfile`.
 - The launcher icon is `assets/app_icon.svg`; changing it means redrawing `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml` and all `mipmap-*` webp files.
 - Unit tests run with `isReturnDefaultValues`, so `android.util.Log` does not throw.

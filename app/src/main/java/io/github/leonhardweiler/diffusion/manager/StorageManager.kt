@@ -8,6 +8,7 @@ import io.github.leonhardweiler.diffusion.data.index.LIMIT_FILE_SIZE
 import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
+import io.github.leonhardweiler.diffusion.data.index.messageName
 import io.github.leonhardweiler.diffusion.helper.getParentPath
 import io.github.leonhardweiler.diffusion.manager.git.mergeTexts
 import io.github.leonhardweiler.diffusion.utils.toResult
@@ -21,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDateTime
 import kotlin.Result.Companion.failure
 import kotlin.Result.Companion.success
 
@@ -29,6 +31,10 @@ private const val TAG = "StorageManager"
 private const val GIT_KEEP = ".gitkeep"
 
 private const val WRITE_TEMP = ".git/diffusion-write"
+
+private const val DRAFT = ".git/diffusion-draft"
+
+private const val DRAFT_TEMP = ".git/diffusion-draft-write"
 
 class StorageManager(private val repo: RepoSession, private val env: RepoEnvironment) {
     private val uiHelper = env.uiHelper
@@ -42,6 +48,8 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
     private val locker = Mutex()
 
     private val syncing = Mutex()
+
+    private val drafting = Mutex()
 
     private val sync = RepoSync(
         repo = repo,
@@ -139,6 +147,32 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
 
             writeNote(note)
         }
+    }
+
+    private val draftFile get() = NodeFs.File.fromPath(repoPath, DRAFT)
+
+    /** The message that was typed but not sent. */
+    suspend fun draft(): String = withContext(Dispatchers.IO) {
+        drafting.withLock {
+            toResult { if (draftFile.exist()) draftFile.readText() else "" }
+                .onFailure { Log.e(TAG, "could not read the draft", it) }
+                .getOrDefault("")
+        }
+    }
+
+    /** [text] is asked for once it is its turn, so an older draft never replaces a newer one. */
+    suspend fun saveDraft(text: () -> String): Unit = withContext(Dispatchers.IO) {
+        drafting.withLock {
+            draftFile.write(text(), temp = NodeFs.File.fromPath(repoPath, DRAFT_TEMP))
+                .orComplain(R.string.error_write_file)
+        }
+    }
+
+    /** Returns the path of the new file. */
+    suspend fun createMessage(text: String, at: LocalDateTime): Result<String> = locker.withLock {
+        val name = messageName(at) { NodeFs.File.fromPath(repoPath, it).exist() }
+
+        update { writeNote(Note.new(relativePath = name, content = text)).map { name } }
     }
 
     private fun writeNote(note: Note): Result<Unit> {

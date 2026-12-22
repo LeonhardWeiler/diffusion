@@ -10,6 +10,15 @@
     <string name="decrease_text_size">Decrease text size</string>
     <string name="increase_text_size">Increase text size</string>
 
+    <string name="browse_files">Search and files</string>
+    <string name="send">Send</string>
+    <string name="open_large_editor">Open the large editor</string>
+    <string name="close">Close</string>
+
+    <string name="write_something">Write something</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+
     <string name="system_theme">System</string>
     <string name="light_theme">Light</string>
     <string name="dark_theme">Dark</string>

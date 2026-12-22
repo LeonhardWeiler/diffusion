@@ -29,6 +29,7 @@ import org.eclipse.jgit.transport.TransportProtocol
 import org.eclipse.jgit.transport.URIish
 import java.io.File
 import java.net.UnknownHostException
+import java.time.LocalDateTime
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -128,6 +129,15 @@ class RepoSyncTest : GitFixture() {
         typing.complete(Unit)
 
         assertEquals("last word", opened.await()?.content)
+    }
+
+    @Test
+    fun messagesOfTheSameSecondGetAFileEach() = syncTest {
+        val at = LocalDateTime.of(2026, 12, 22, 9, 5, 7)
+
+        val paths = listOf("one", "two").map { storage.createMessage(it, at).getOrThrow() }
+
+        assertEquals(listOf("one", "two"), paths.map { storage.openNote(it)?.content })
     }
 
     @Test

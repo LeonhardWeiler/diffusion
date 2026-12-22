@@ -11,7 +11,9 @@ import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.revwalk.RevCommit
 import org.eclipse.jgit.revwalk.RevSort
 import org.eclipse.jgit.revwalk.RevWalk
+import org.eclipse.jgit.treewalk.EmptyTreeIterator
 import org.eclipse.jgit.treewalk.TreeWalk
+import org.eclipse.jgit.treewalk.filter.TreeFilter
 import org.eclipse.jgit.util.io.DisabledOutputStream
 import java.io.File
 import java.io.IOException
@@ -118,6 +120,41 @@ private fun commitTimestamps(repo: Repository, only: Set<String>?): Map<String, 
     }
 
     return timestamps
+}
+
+/** By file name, not path: moving a file into another folder does not make it new. */
+internal fun firstCommitTimes(git: Git, fileNames: Set<String>): Map<String, Long> {
+    val repo = git.repository
+    val head = repo.resolve(Constants.HEAD) ?: return emptyMap()
+    val times = mutableMapOf<String, Long>()
+
+    RevWalk(repo).use { commits ->
+        commits.markStart(commits.parseCommit(head))
+
+        TreeWalk(repo).use { files ->
+            files.isRecursive = true
+            files.filter = TreeFilter.ANY_DIFF
+
+            for (commit in commits) {
+                val parent = commit.parents.firstOrNull()?.let(commits::parseCommit)
+
+                files.reset()
+                if (parent == null) files.addTree(EmptyTreeIterator()) else files.addTree(parent.tree)
+                files.addTree(commit.tree)
+
+                while (files.next()) {
+                    if (files.getFileMode(0) != FileMode.MISSING) continue
+
+                    val name = files.nameString
+                    if (name in fileNames) {
+                        times.merge(name, commit.commitTime * 1000L, ::minOf)
+                    }
+                }
+            }
+        }
+    }
+
+    return times
 }
 
 private fun blobPaths(repo: Repository, commit: RevCommit): Set<String> =

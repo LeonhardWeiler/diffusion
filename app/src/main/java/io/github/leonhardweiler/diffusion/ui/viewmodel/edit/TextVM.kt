@@ -5,8 +5,10 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.ViewModel
@@ -14,6 +16,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.data.index.Note
+import io.github.leonhardweiler.diffusion.manager.ExtensionType
+import io.github.leonhardweiler.diffusion.manager.extensionType
 import io.github.leonhardweiler.diffusion.manager.git.mergeTexts
 import io.github.leonhardweiler.diffusion.ui.viewmodel.viewModelFactory
 import kotlinx.coroutines.Dispatchers
@@ -132,7 +136,23 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
     }
 }
 
+/** Null while the note is read. [onMissing] is called if it cannot be opened. */
 @Composable
-fun newEditViewModel(note: Note): TextVM =
-    viewModel<TextVM>(factory = viewModelFactory { TextVM(note) })
+fun textViewModel(relativePath: String, onMissing: () -> Unit): TextVM? {
+    val note by produceState<Note?>(null, relativePath) {
+        value = MyApp.appModule.activeRepo.storageManager.openNote(relativePath)
+        if (value == null) onMissing()
+    }
+
+    return note?.let {
+        viewModel<TextVM>(
+            factory = viewModelFactory {
+                when (extensionType(it.fileExtension().text)) {
+                    ExtensionType.Markdown -> MarkDownVM(it)
+                    else -> TextVM(it)
+                }
+            }
+        )
+    }
+}
 

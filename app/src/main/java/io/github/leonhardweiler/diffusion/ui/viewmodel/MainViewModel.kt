@@ -32,7 +32,7 @@ class MainViewModel : ViewModel() {
         val active = repoManager.active.value
 
         return if (active.exists) {
-            Destination.App(active.id, AppDestination.Grid)
+            Destination.App(active.id, AppDestination.Stream)
         } else {
             Destination.Setup(SetupDestination.Main)
         }
