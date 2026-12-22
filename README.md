@@ -11,9 +11,9 @@
 </div>
 
 <div align="center">
-  <img alt="filestructure" src="./images/structure.jpg" width="30%">
-  <img alt="file view" src="./images/file-view.jpg" width="30%">
-  <img alt="file edit" src="./images/file-edit.jpg" width="30%">
+  <img alt="The stream of entries" src="./images/stream.jpg" width="30%">
+  <img alt="An entry opened for reading" src="./images/card.jpg" width="30%">
+  <img alt="A long note in the large editor" src="./images/editor.jpg" width="30%">
 </div>
 
 Diffusion is an Android app primarily designed for taking notes and syncing them between devices using a Git repository.
