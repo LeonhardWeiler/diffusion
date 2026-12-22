@@ -87,9 +87,12 @@ import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.fileTitle
 import io.github.leonhardweiler.diffusion.data.index.isPhoto
+import io.github.leonhardweiler.diffusion.data.index.isRecording
 import io.github.leonhardweiler.diffusion.data.index.overdue
 import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.data.index.taskFrom
+import io.github.leonhardweiler.diffusion.manager.Player
+import io.github.leonhardweiler.diffusion.manager.VOICE
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -223,6 +226,7 @@ internal fun EntryRow(
     onGoTo: (fileName: String) -> Unit,
     onFile: (Entry) -> Unit,
     pathOf: (Entry) -> String,
+    player: Player,
     onLinked: () -> Unit,
     glow: () -> Float,
 ) {
@@ -277,13 +281,18 @@ internal fun EntryRow(
             ) {
                 message.repliesTo?.let { Quote(it) { onGoTo(it.fileName) } }
 
-                val (photos, files) = remember(entry) {
-                    (if (entry.isNote) entry.files else listOf(entry)).partition { isPhoto(it.fileName) }
-                }
-                // a name that is searched for is shown next to its photo
-                fun isShown(photo: Entry) = placesOf(words, fileTitle(photo.fileName)).isNotEmpty()
+                val held = if (entry.isNote) entry.files else listOf(entry)
+                val photos = held.filter { isPhoto(it.fileName) }
+                val recordings = held.filter { isRecording(it.fileName) }
 
-                entry.title?.takeUnless { entry in photos && !isShown(entry) }?.let { title ->
+                // a name that says nothing is only shown if it is searched for
+                fun isNamed(file: Entry): Boolean {
+                    val name = fileTitle(file.fileName)
+                    val saysNothing = file in photos || file in recordings && name.startsWith(VOICE)
+                    return !saysNothing || placesOf(words, name).isNotEmpty()
+                }
+
+                entry.title?.takeIf { entry.isNote || isNamed(entry) }?.let { title ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -312,7 +321,16 @@ internal fun EntryRow(
 
                 if (photos.isNotEmpty()) PhotoGrid(photos, pathOf, onFile)
 
-                if (entry.isNote) (photos.filter(::isShown) + files).forEach {
+                recordings.forEach { recording ->
+                    Recording(
+                        path = pathOf(recording),
+                        name = fileTitle(recording.fileName).takeUnless { isNamed(recording) },
+                        player = player,
+                        onOpen = { onFile(recording) },
+                    )
+                }
+
+                if (entry.isNote) held.filter(::isNamed).forEach {
                     FileChip(fileTitle(it.fileName), words = words) { onFile(it) }
                 }
 
@@ -428,10 +446,13 @@ private val HELD_HEIGHT = 168.dp
 private val HELD_PHOTO = DpSize(112.dp, 112.dp)
 
 @Composable
-internal fun HeldFiles(held: List<HeldFile>, modifier: Modifier = Modifier) {
+internal fun HeldFiles(held: List<HeldFile>, player: Player, modifier: Modifier = Modifier) {
     val (photos, files) = held.partition { it.name != null && isPhoto(it.name) }
 
-    Column(modifier.heightIn(max = HELD_HEIGHT).verticalScroll(rememberScrollState())) {
+    Column(
+        modifier = modifier.heightIn(max = HELD_HEIGHT).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             items(photos, key = { it.path }) { photo ->
                 Box {
@@ -454,7 +475,10 @@ internal fun HeldFiles(held: List<HeldFile>, modifier: Modifier = Modifier) {
 
         files.forEach { file ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { FileChip(file.name, onClick = file.onClick) }
+                Box(Modifier.weight(1f)) {
+                    if (file.name != null && isRecording(file.name)) Recording(file.path, file.name, player, onOpen = file.onClick)
+                    else FileChip(file.name, onClick = file.onClick)
+                }
                 RemoveButton(file.onRemove)
             }
         }

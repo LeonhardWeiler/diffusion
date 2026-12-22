@@ -1,6 +1,5 @@
 package io.github.leonhardweiler.diffusion.ui.viewmodel
 
-import kotlinx.coroutines.flow.first
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
@@ -51,6 +50,8 @@ import io.github.leonhardweiler.diffusion.data.index.wordsIn
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
 import io.github.leonhardweiler.diffusion.helper.Shared
 import io.github.leonhardweiler.diffusion.helper.joinedDraft
+import io.github.leonhardweiler.diffusion.manager.Player
+import io.github.leonhardweiler.diffusion.manager.Recorder
 import io.github.leonhardweiler.diffusion.manager.readEntries
 import io.github.leonhardweiler.diffusion.utils.toResult
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.last
@@ -68,6 +70,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -86,6 +89,7 @@ class StreamViewModel : ViewModel() {
     private val repo = MyApp.appModule.activeRepo
     private val storageManager = repo.storageManager
     private val appScope = MyApp.appModule.appScope
+    private val uiHelper = MyApp.appModule.uiHelper
 
     val repoName = repo.name
 
@@ -108,6 +112,12 @@ class StreamViewModel : ViewModel() {
 
     /** The files that go out with the draft. */
     val attachments = repo.attachments
+
+    val recorder = Recorder(MyApp.appModule.context, appScope, attachments)
+
+    val player = Player(MyApp.appModule.context, viewModelScope) {
+        uiHelper.makeToast(uiHelper.getString(R.string.error_play))
+    }
 
     /** Out of the field, but not in a file yet. */
     private val sending = mutableStateListOf<String>()
@@ -147,16 +157,43 @@ class StreamViewModel : ViewModel() {
         saveDraft()
     }
 
-    /** Picked ones can arrive before the draft is read, if the process ended meanwhile. */
+    /** What another activity returns can arrive before the draft is read, if the process ended meanwhile. */
+    private suspend fun awaitDraft() = snapshotFlow { isDraftLoaded.value }.first { it }
+
     fun attach(uris: List<Uri>) {
         viewModelScope.launch {
-            snapshotFlow { isDraftLoaded.value }.first { it }
+            awaitDraft()
             uris.forEach(attachments::add)
         }
     }
 
+    suspend fun newPhoto(): File {
+        recorder.stop()
+        return attachments.newTaken("Photo.jpg")
+    }
+
     fun attachTaken() {
         appScope.launch { attachments.addTaken() }
+    }
+
+    fun startRecording() {
+        viewModelScope.launch {
+            awaitDraft()
+            recorder.start().onFailure {
+                uiHelper.makeToast(uiHelper.getString(R.string.error_record, it.message))
+            }
+        }
+    }
+
+    /** Nothing is recorded or played while nobody sees it. */
+    fun silence() {
+        recorder.startStop()
+        player.pause()
+    }
+
+    override fun onCleared() {
+        recorder.startStop()
+        player.close()
     }
 
     private fun putBack(text: String) {
@@ -173,9 +210,18 @@ class StreamViewModel : ViewModel() {
      * Without a reply of its own the message belongs to [linkedTo].
      */
     fun send(asTask: Boolean, linkedTo: String?, onSent: (relativePath: String) -> Unit = {}) {
+        if (recorder.since.value != null) {
+            viewModelScope.launch {
+                recorder.stop()
+                send(asTask, linkedTo, onSent)
+            }
+            return
+        }
+
         val text = draft.text.toString().trim()
         val files = attachments.files.value
         if (text.isEmpty() && files.isEmpty() || files.any { it.name == null } || !isDraftLoaded.value) return
+        player.close()
         val attached = attachments.take()
         val at = LocalDateTime.now()
         val (message, tag) = splitTag(text, tags.value)
@@ -282,6 +328,7 @@ class StreamViewModel : ViewModel() {
     }
 
     fun startDelete(relativePaths: List<String>) {
+        player.close()
         _undo.value = null
         val held = heldBy(relativePaths)
 

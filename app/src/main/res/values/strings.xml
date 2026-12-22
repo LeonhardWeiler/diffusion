@@ -17,6 +17,11 @@
     <string name="add_photo">Add a photo</string>
 
     <string name="take_a_photo">Take a photo</string>
+    <string name="record_voice_message">Record a voice message</string>
+    <string name="stop_recording">Stop recording</string>
+    <string name="recording_for">Recording %1$s</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
     <string name="from_the_gallery">From the gallery</string>
     <string name="write_something">Write something</string>
     <string name="today">Today</string>
@@ -158,6 +163,9 @@
     <string name="error_no_app_for_link">No app on this device can open a link</string>
     <string name="error_attach">Can\'t attach %1$s: %2$s</string>
     <string name="error_attachment_too_large">%1$s is larger than 100 MB and can\'t be attached</string>
+    <string name="error_no_microphone">To record, allow the microphone for Diffusion in the settings of the device</string>
+    <string name="error_record">Can\'t record: %1$s</string>
+    <string name="error_play">Can\'t play this recording</string>
     <string name="error_no_camera">No app on this device can take a photo</string>
     <string name="a_file">a file</string>
     <string name="error_open_externally">Can\'t hand %1$s to another app</string>

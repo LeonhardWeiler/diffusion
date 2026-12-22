@@ -4,11 +4,12 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.ViewModel
@@ -17,10 +18,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.Task
+import io.github.leonhardweiler.diffusion.data.index.filesOf
 import io.github.leonhardweiler.diffusion.data.index.newDueIn
 import io.github.leonhardweiler.diffusion.data.index.splitHead
 import io.github.leonhardweiler.diffusion.data.index.taskOf
-import io.github.leonhardweiler.diffusion.data.index.filesOf
 import io.github.leonhardweiler.diffusion.data.index.withFiles
 import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.withTask
@@ -222,15 +223,25 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
     }
 }
 
+private class OpeningVM(relativePath: String) : ViewModel() {
+    var note by mutableStateOf<Note?>(null)
+    var isMissing by mutableStateOf(false)
+
+    init {
+        viewModelScope.launch {
+            note = MyApp.appModule.activeRepo.storageManager.openNote(relativePath)
+            isMissing = note == null
+        }
+    }
+}
+
 /** Null while the note is read. [onMissing] is called if it cannot be opened. */
 @Composable
 fun textViewModel(relativePath: String, onMissing: () -> Unit): TextVM? {
-    val note by produceState<Note?>(null, relativePath) {
-        value = MyApp.appModule.activeRepo.storageManager.openNote(relativePath)
-        if (value == null) onMissing()
-    }
+    val opening = viewModel { OpeningVM(relativePath) }
+    LaunchedEffect(opening.isMissing) { if (opening.isMissing) onMissing() }
 
-    return note?.let {
+    return opening.note?.let {
         viewModel<TextVM>(
             factory = viewModelFactory {
                 when (extensionType(it.fileExtension().text)) {

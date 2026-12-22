@@ -66,11 +66,11 @@ class Attachments(private val repoPath: String, private val env: RepoEnvironment
         }
     }
 
-    /** Where the camera writes to. What lies there is attached by [addTaken], or by [load] if the process ended. */
-    suspend fun newPhoto(): File = withContext(Dispatchers.IO) {
+    /** Where the camera and the recorder write to. [addTaken] attaches it, or [load] if the process ended. */
+    suspend fun newTaken(name: String): File = withContext(Dispatchers.IO) {
         addTaken()
         NodeFs.Folder.fromPath(repoPath, TAKING).create()
-        File(repoPath, "$TAKING/Photo.jpg")
+        File(repoPath, "$TAKING/$name")
     }
 
     suspend fun addTaken(): Unit = withContext(Dispatchers.IO) {
@@ -85,13 +85,13 @@ class Attachments(private val repoPath: String, private val env: RepoEnvironment
     /** The camera leaves an empty file if nothing was taken. */
     private suspend fun moveTaken(): List<String> = buildList {
         val folder = NodeFs.Folder.fromPath(repoPath, TAKING)
-        if (folder.exist()) folder.forEachNodeFs { photo ->
-            if (photo.fileSize() == 0L) return@forEachNodeFs
+        if (folder.exist()) folder.forEachNodeFs { taken ->
+            if (taken.fileSize() == 0L) return@forEachNodeFs
 
-            val name = freeName(photo.fullName) { fileOf(it).exist() }
-            photo.moveTo(fileOf(name).path)
+            val name = freeName(taken.fullName) { fileOf(it).exist() }
+            taken.moveTo(fileOf(name).path)
                 .onSuccess { add(name) }
-                .onFailure { Log.e(TAG, "could not attach a photo", it) }
+                .onFailure { Log.e(TAG, "could not attach what was taken", it) }
         }
     }
 

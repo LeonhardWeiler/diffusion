@@ -137,6 +137,7 @@ internal fun ReadingCard(
 
                     message?.entry?.files?.takeIf { it.isNotEmpty() }?.let { files ->
                         HeldFiles(
+                            player = vm.player,
                             modifier = Modifier.padding(start = 16.dp, end = 4.dp),
                             held = files.map { file ->
                                 HeldFile(

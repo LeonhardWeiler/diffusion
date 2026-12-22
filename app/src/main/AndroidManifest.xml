@@ -12,6 +12,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!--
         so that a sync can wait for the network instead of failing at dns.
         a normal permission: it is granted at install time and never asked for.

@@ -187,15 +187,15 @@ class RepoSyncTest : GitFixture() {
     fun aTakenPhotoIsAttachedAlsoIfTheProcessEndedMeanwhile() = syncTest {
         fun attached() = repo.attachments.files.value.map { it.name }
 
-        repo.attachments.newPhoto().writeText("first")
+        repo.attachments.newTaken("Photo.jpg").writeText("first")
         repo.attachments.load()
         assertEquals(listOf<String?>("Photo.jpg"), attached())
 
-        repo.attachments.newPhoto().writeText("second")
+        repo.attachments.newTaken("Photo.jpg").writeText("second")
         repo.attachments.addTaken()
         assertEquals(listOf<String?>("Photo.jpg", "Photo 2.jpg"), attached())
 
-        repo.attachments.newPhoto().writeText("")
+        repo.attachments.newTaken("Photo.jpg").writeText("")
         repo.attachments.addTaken()
         assertEquals(2, attached().size)
         assertEquals("second", File(repo.attachments.pathOf("Photo 2.jpg")).readText())
