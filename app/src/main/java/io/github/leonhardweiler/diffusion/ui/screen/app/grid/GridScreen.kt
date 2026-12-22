@@ -16,8 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -30,7 +31,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -41,6 +41,7 @@ import io.github.leonhardweiler.diffusion.data.index.NoteFolder
 import io.github.leonhardweiler.diffusion.ui.model.NoteHeader
 import io.github.leonhardweiler.diffusion.ui.viewmodel.GridViewModel
 import io.github.leonhardweiler.diffusion.helper.getParentPath
+import kotlinx.coroutines.flow.drop
 
 internal val topBarHeight = 80.dp
 
@@ -74,8 +75,8 @@ fun GridScreen(
 
     val searchFocusRequester = remember { FocusRequester() }
 
-    var topBarSize by remember { mutableStateOf(IntSize.Zero) }
-    val topSpacerHeight = with(LocalDensity.current) { topBarSize.height.toDp() }
+    var topBarPx by rememberSaveable { mutableIntStateOf(0) }
+    val topSpacerHeight = with(LocalDensity.current) { topBarPx.toDp() }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeContent,
@@ -100,7 +101,7 @@ fun GridScreen(
 
         TopBar(
             modifier = Modifier.onSizeChanged { size ->
-                if (selectionSize == 0) topBarSize = size
+                if (selectionSize == 0) topBarPx = size.height
             },
             selectionSize = selectionSize,
             selectedFolderCount = selectedFolders.size,
@@ -140,8 +141,8 @@ private fun GridView(
 
     val listState = rememberLazyListState()
 
-    LaunchedEffect(query.value) {
-        listState.scrollToItem(index = 0)
+    LaunchedEffect(Unit) {
+        vm.query.drop(1).collect { listState.scrollToItem(index = 0) }
     }
 
     NoteListView(
