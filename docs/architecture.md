@@ -112,6 +112,19 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - A tapped entry opens in a card to be read: the keyboard is open, but the field takes no input until the text is tapped.
   It keeps the focus for that; a read-only field would close the keyboard.
 
+## Reminders
+
+- A task with a due date reminds on the day before, at 18:00, and 1 hour before a time. Both can be moved or switched off.
+- The due tasks of every repository are stored next to its settings (`repo.<id>.reminders`), so an alarm or a restart of the phone reads no notes.
+  They are replaced only after everything was read: a list from half of the notes would drop reminders.
+  A task that a sync brings, or another app writes, is known once the app has read it.
+- There is 1 alarm, for the next reminder. When it goes off, everything since the last look is shown unless it is over by then,
+  so a reminder missed while the phone was off comes late instead of never.
+- Everything that moves a reminder goes through `Reminders.update`, which first shows what was due under the old plan.
+  So a new task or a changed setting never reminds of a moment that has passed.
+- A notification goes away with its reminder: task done, due date moved, note deleted. A new tag keeps it, as the file name stays.
+- Android deletes the alarm when the app is force-stopped. It is back once the app is opened.
+
 ## Sync
 
 - Writing and syncing are separate. `RepoSync` is the only thing that commits, pulls and pushes.
