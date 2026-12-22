@@ -2,6 +2,7 @@ package io.github.leonhardweiler.diffusion.ui.screen.app.edit
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.leonhardweiler.diffusion.R
+import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
+import io.github.leonhardweiler.diffusion.ui.screen.app.stream.RefOffers
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.MarkDownVM
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.textViewModel
@@ -39,8 +43,9 @@ import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.textViewModel
 fun EditScreen(
     relativePath: String,
     onFinished: () -> Unit,
+    onOpen: (Entry) -> Unit,
 ) {
-    textViewModel(relativePath, onMissing = onFinished)?.let { Editor(it, onFinished) }
+    textViewModel(relativePath, onMissing = onFinished)?.let { Editor(it, onFinished, onOpen) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,6 +53,7 @@ fun EditScreen(
 private fun Editor(
     vm: TextVM,
     onFinished: () -> Unit,
+    onOpen: (Entry) -> Unit,
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.saveNow()
@@ -128,29 +134,37 @@ private fun Editor(
         }
     ) { paddingValues ->
 
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            when (vm) {
-                is MarkDownVM -> {
-                    MarkDownContent(
-                        vm = vm,
-                        isReadOnlyModeActive = isReadOnlyModeActive,
-                        readScrollState = readScrollState,
-                        writeScrollState = writeScrollState,
-                    )
-                }
+            Box(modifier = Modifier.weight(1f)) {
+                when (vm) {
+                    is MarkDownVM -> {
+                        MarkDownContent(
+                            vm = vm,
+                            isReadOnlyModeActive = isReadOnlyModeActive,
+                            readScrollState = readScrollState,
+                            writeScrollState = writeScrollState,
+                            onOpen = { entry ->
+                                vm.saveNow()
+                                onOpen(entry)
+                            },
+                        )
+                    }
 
-                else -> {
-                    GenericTextField(
-                        vm = vm,
-                        scrollState = writeScrollState,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    else -> {
+                        GenericTextField(
+                            vm = vm,
+                            scrollState = writeScrollState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
+
+            if (!isReadOnlyModeActive) RefOffers(vm.content, vm.entries.collectAsState().value, vm.fileName)
         }
     }
 }

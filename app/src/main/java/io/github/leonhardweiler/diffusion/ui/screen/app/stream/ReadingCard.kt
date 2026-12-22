@@ -2,10 +2,7 @@ package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -46,7 +42,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import io.github.leonhardweiler.diffusion.R
-import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.messageNamed
@@ -68,7 +63,7 @@ internal fun ReadingCard(
     onMoved: (relativePath: String) -> Unit,
     onClose: () -> Unit,
     onExpand: () -> Unit,
-    onGoTo: (Entry) -> Unit,
+    onGoTo: (fileName: String) -> Unit,
     onLinked: (fileName: String) -> Unit,
 ) {
     var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
@@ -129,7 +124,7 @@ internal fun ReadingCard(
                         QuoteBar(
                             of = target,
                             modifier = Modifier.padding(start = 16.dp, end = 4.dp),
-                            onClick = { onGoTo(target) },
+                            onClick = { onGoTo(target.fileName) },
                             onRemove = {
                                 textVM.removeReply()
                                 vm.replyRemoved(relativePath, before = target.fileName)
@@ -162,7 +157,7 @@ internal fun ReadingCard(
                         null -> {}
                     }
 
-                    CardText(textVM, hasFocus = picker == null, Modifier.weight(1f, fill = false))
+                    CardText(textVM, hasFocus = picker == null, onGoTo, Modifier.weight(1f, fill = false))
 
                     if (task == null) {
                         val due by remember(textVM, formats) {
@@ -231,7 +226,7 @@ private fun CardBar(
 }
 
 @Composable
-private fun CardText(vm: TextVM, hasFocus: Boolean, modifier: Modifier = Modifier) {
+private fun CardText(vm: TextVM, hasFocus: Boolean, onGoTo: (fileName: String) -> Unit, modifier: Modifier = Modifier) {
     // null until the text was tapped: it is read first, with the keyboard already open
     var caret by rememberSaveable { mutableStateOf<Int?>(null) }
     val focusRequester = remember { FocusRequester() }
@@ -253,16 +248,15 @@ private fun CardText(vm: TextVM, hasFocus: Boolean, modifier: Modifier = Modifie
     GenericTextField(
         vm = vm,
         scrollState = rememberScrollState(),
-        modifier = modifier.pointerInput(vm) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-
-                if (waitForUpOrCancellation(PointerEventPass.Initial) != null) {
-                    caret = vm.content.selection.end
-                }
-            }
-        },
+        modifier = modifier,
         fieldModifier = Modifier.focusRequester(focusRequester),
         hasCaret = caret != null,
+        onTap = { ref ->
+            val isFollowed = ref != null && caret == null
+            if (isFollowed) onGoTo(ref.fileName) else caret = vm.content.selection.end
+            isFollowed
+        },
     )
+
+    if (caret != null) RefOffers(vm.content, vm.entries.collectAsState().value, vm.fileName)
 }

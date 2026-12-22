@@ -45,7 +45,9 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +60,7 @@ import io.github.leonhardweiler.diffusion.data.index.Due
 import io.github.leonhardweiler.diffusion.data.index.Filter
 import io.github.leonhardweiler.diffusion.data.index.Kind
 import io.github.leonhardweiler.diffusion.data.index.Overdue
+import io.github.leonhardweiler.diffusion.data.index.Ref
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
@@ -191,7 +194,7 @@ internal fun EntryRow(
     onTag: () -> Unit,
     onDue: () -> Unit,
     onTask: (Task?) -> Unit,
-    onGoTo: (Entry) -> Unit,
+    onGoTo: (fileName: String) -> Unit,
     onLinked: () -> Unit,
     glow: () -> Float,
 ) {
@@ -203,7 +206,7 @@ internal fun EntryRow(
     fun toggleTask() = onTask(
         if (entry.task != null) null
         else Task(
-            due = dueIn(listOfNotNull(entry.title, entry.text).joinToString("\n"), entry.written.at)
+            due = dueIn(listOfNotNull(entry.title, entry.ownText).joinToString("\n"), entry.written.at)
                 ?.takeUnless { it.isOver(formats.now) },
         )
     )
@@ -247,7 +250,7 @@ internal fun EntryRow(
                     .padding(start = if (entry.task == null) 14.dp else 0.dp, top = 10.dp, end = 14.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                message.repliesTo?.let { Quote(it) { onGoTo(it) } }
+                message.repliesTo?.let { Quote(it) { onGoTo(it.fileName) } }
 
                 entry.title?.let { title ->
                     Row(
@@ -269,7 +272,7 @@ internal fun EntryRow(
                 val text = entry.excerpt ?: entry.text
                 if (text.isNotEmpty()) {
                     Text(
-                        text = marked(text, words),
+                        text = marked(text, words, if (entry.excerpt == null) message.refs else emptyList(), onGoTo),
                         maxLines = if (entry.title == null) MESSAGE_LINES else TITLED_LINES,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyLarge,
@@ -283,14 +286,28 @@ internal fun EntryRow(
 }
 
 @Composable
-private fun marked(text: String, words: List<String>): AnnotatedString {
+private fun marked(
+    text: String,
+    words: List<String>,
+    refs: List<Ref> = emptyList(),
+    onGoTo: (fileName: String) -> Unit = {},
+): AnnotatedString {
+    val linkStyle = refStyle()
     val style = SpanStyle(
         background = MaterialTheme.colorScheme.primary,
         color = MaterialTheme.colorScheme.onPrimary,
     )
 
-    return remember(text, words, style) {
-        AnnotatedString(text, placesOf(words, text).map { AnnotatedString.Range(style, it.first, it.last + 1) })
+    return remember(text, words, refs, onGoTo, style, linkStyle) {
+        buildAnnotatedString {
+            append(text)
+            refs.forEach { ref ->
+                val end = ref.range.last + 1
+                addStyle(linkStyle, ref.range.first, end)
+                addLink(LinkAnnotation.Clickable(ref.fileName) { onGoTo(ref.fileName) }, ref.range.first, end)
+            }
+            placesOf(words, text).forEach { addStyle(style, it.first, it.last + 1) }
+        }
     }
 }
 
@@ -341,8 +358,10 @@ internal fun EntryMeta(
     onTagClick: (() -> Unit)? = null,
 ) {
     val hasDue = task != null && (task.due != null || !task.isDone)
-    // the quote already shows the first one
-    val linked = message?.linked?.size?.takeIf { it > if (message.repliesTo == null) 0 else 1 }
+    val linked = message?.run {
+        val shown = refs.mapTo(hashSetOf(repliesTo?.fileName)) { it.fileName }
+        linked.size.takeUnless { shown.containsAll(linked) }
+    }
     if (written == null && !hasDue && tag == null && onTagClick == null && linked == null) return
 
     FlowRow(

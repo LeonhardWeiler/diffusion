@@ -138,7 +138,7 @@ private fun Entry.excerptOf(text: String, words: List<String>): String? {
     return "…" + text.substring(start).take(EXCERPT_CHARS)
 }
 
-private fun Entry.holds(words: List<String>, text: String): Boolean = words.all { word ->
+internal fun Entry.holds(words: List<String>, text: String): Boolean = words.all { word ->
     text.contains(word, ignoreCase = true) ||
         title?.contains(word, ignoreCase = true) == true ||
         tag?.let { "#$it".contains(word, ignoreCase = true) } == true

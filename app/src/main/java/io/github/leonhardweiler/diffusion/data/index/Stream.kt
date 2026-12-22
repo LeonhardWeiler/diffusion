@@ -17,7 +17,10 @@ private val datedName = Regex("""^(\d{4})-(\d{2})-(\d{2})(?: (\d{2})\.(\d{2})\.(
 /** When an entry was first written. [exact] is false if only the day is known. */
 data class Written(val at: LocalDateTime, val exact: Boolean)
 
-/** [isCut] if the file goes on behind [text], [excerpt] is shown instead of it, [replyTo] is a file name. */
+/**
+ * [isCut] if the file goes on behind [text], [excerpt] is shown instead of it, [refs] are the links in it.
+ * [replyTo] and [linksTo] are file names, the latter of all links in the file.
+ */
 data class Entry(
     val relativePath: String,
     val written: Written,
@@ -28,12 +31,18 @@ data class Entry(
     val isCut: Boolean = false,
     val excerpt: String? = null,
     val replyTo: String? = null,
+    val refs: List<Ref> = emptyList(),
+    val linksTo: Set<String> = emptySet(),
 ) {
     /** Links name it, as it stays the same when a new tag moves the file. */
     val fileName: String get() = relativePath.substringAfterLast("/")
     val tag: String? get() = tagOf(relativePath)
     val day: LocalDate get() = written.at.toLocalDate()
     val firstLine: String get() = title ?: text.lineSequence().first()
+
+    /** Without what the links are called, as those are words of other entries. */
+    val ownText: String
+        get() = refs.foldRight(text) { ref, rest -> rest.removeRange(ref.range) }
 }
 
 // The tag of an entry is its folder. Only these 2 know that.
@@ -120,33 +129,27 @@ fun writtenAt(millis: Long, zone: ZoneId = ZoneId.systemDefault()) =
 fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
     if (head == null) return Entry(header.relativePath, written, title = header.fileName, text = "", isNote = false)
 
-    val task = taskOf(head)
-    val replyTo = replyOf(head)
     val text = splitHead(head).second.trim()
     val firstLine = text.lineSequence().first()
-
-    if (firstLine.startsWith("# ")) return Entry(
-        relativePath = header.relativePath,
-        written = written,
-        title = firstLine.removePrefix("# ").trim(),
-        text = text.removePrefix(firstLine).trim(),
-        isNote = true,
-        task = task,
-        replyTo = replyTo,
-    )
+    val heading = if (firstLine.startsWith("# ")) firstLine else null
 
     val ownName = datedName.matchEntire(header.nameWithoutExtension())
         ?.groupValues?.last()?.trim()
         ?: header.nameWithoutExtension()
 
+    val (shown, refs) = readable(text.removePrefix(heading.orEmpty()).trim())
+
     return Entry(
         relativePath = header.relativePath,
         written = written,
-        title = ownName.takeUnless { it.isEmpty() || it.all(Char::isDigit) },
-        text = text,
+        title = heading?.let { readable(it).first.removePrefix("# ").trim() }
+            ?: ownName.takeUnless { it.isEmpty() || it.all(Char::isDigit) },
+        text = shown,
         isNote = true,
-        task = task,
-        replyTo = replyTo,
+        task = taskOf(head),
+        replyTo = replyOf(head),
+        refs = refs,
+        linksTo = refsIn(text).mapTo(HashSet()) { it.fileName },
     )
 }
 
@@ -185,10 +188,14 @@ suspend fun streamOf(
 sealed interface StreamRow {
     data class Day(val day: LocalDate) : StreamRow
 
-    /** [linked] are the file names of the entries that are linked to this one, in either direction. */
+    /**
+     * [linked] are the file names of the entries that are linked to this one, in either direction.
+     * [refs] are the links in its text that lead somewhere.
+     */
     data class Message(
         val entry: Entry,
         val repliesTo: Entry? = null,
+        val refs: List<Ref> = emptyList(),
         val linked: Set<String> = emptySet(),
     ) : StreamRow
 }
@@ -198,16 +205,19 @@ class Links(entries: List<Entry>) {
 
     private val linked = buildMap<String, MutableSet<String>> {
         entries.forEach { entry ->
-            val target = entry.replyTo?.takeIf { it in named && it != entry.fileName } ?: return@forEach
-
-            getOrPut(entry.fileName, ::mutableSetOf) += target
-            getOrPut(target, ::mutableSetOf) += entry.fileName
+            (entry.linksTo + listOfNotNull(entry.replyTo)).filter { leads(entry, it) }.forEach { target ->
+                getOrPut(entry.fileName, ::mutableSetOf) += target
+                getOrPut(target, ::mutableSetOf) += entry.fileName
+            }
         }
     }
 
+    private fun leads(from: Entry, to: String) = to in named && to != from.fileName
+
     fun messageOf(entry: Entry) = StreamRow.Message(
         entry = entry,
-        repliesTo = entry.replyTo?.takeIf { it != entry.fileName }?.let(named::get),
+        repliesTo = entry.replyTo?.takeIf { leads(entry, it) }?.let(named::get),
+        refs = entry.refs.filter { leads(entry, it.fileName) },
         linked = linked[entry.fileName].orEmpty(),
     )
 }

@@ -103,7 +103,7 @@ private fun timeIn(text: String): LocalTime? {
 
 /** The day or time that [text] names, if it is still to come. */
 fun dueIn(text: CharSequence, now: LocalDateTime): Due? {
-    val searched = text.take(SEARCHED_CHARS).toString().lowercase()
+    val searched = withoutRefs(text.take(SEARCHED_CHARS).toString()).lowercase()
     val today = now.toLocalDate()
 
     val day = dayIn(searched, today)

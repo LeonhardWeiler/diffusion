@@ -224,7 +224,7 @@ fun StreamScreen(
                         if (isSearching) vm.closeSearch()
                         wantsFocus = true
                     },
-                    onGoTo = { show(Place.At(it.fileName)) },
+                    onGoTo = { show(Place.At(it)) },
                     onLinked = { show(Place.LinkedTo(it.fileName)) },
                     glowing = (place as? Place.At)?.fileName,
                     glow = { glow.value },
@@ -238,7 +238,10 @@ fun StreamScreen(
                     return@Column
                 }
 
+                val entries by vm.entries.collectAsState()
+
                 TagSuggestions(vm.draft, vm.tags.collectAsState().value)
+                RefOffers(vm.draft, entries, own = null)
 
                 if (!isInTasks) DraftDueOffer(vm, formats)
 
@@ -266,6 +269,7 @@ fun StreamScreen(
 
                 MessageInput(
                     draft = vm.draft,
+                    entries = entries,
                     placeholder = when {
                         linkedTo != null -> R.string.write_to_it
                         isInTasks -> R.string.new_task
@@ -300,7 +304,7 @@ fun StreamScreen(
                     opened = null
                     onEditClick(path)
                 },
-                onGoTo = { show(Place.At(it.fileName)) },
+                onGoTo = { show(Place.At(it)) },
                 onLinked = { show(Place.LinkedTo(it)) },
             )
         }
@@ -433,7 +437,7 @@ private fun EntryList(
     picking: Picking?,
     onPicking: (Picking?) -> Unit,
     onReply: (Entry) -> Unit,
-    onGoTo: (Entry) -> Unit,
+    onGoTo: (fileName: String) -> Unit,
     onLinked: (Entry) -> Unit,
     glowing: String?,
     glow: () -> Float,

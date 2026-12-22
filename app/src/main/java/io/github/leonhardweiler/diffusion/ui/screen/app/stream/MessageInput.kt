@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.leonhardweiler.diffusion.R
+import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 
 private const val MAX_LINES = 6
@@ -41,6 +42,7 @@ private const val MAX_LINES = 6
 @Composable
 internal fun MessageInput(
     draft: TextFieldState,
+    entries: List<Entry>,
     @StringRes placeholder: Int,
     wantsFocus: Boolean,
     onFocus: () -> Unit,
@@ -74,6 +76,7 @@ internal fun MessageInput(
                 .onFocusChanged { if (it.isFocused) onFocus() }
                 .padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
             state = draft,
+            outputTransformation = rememberRefLabels(rememberRefTargets(entries, own = null)),
             lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             textStyle = MaterialTheme.typography.bodyLarge.copy(

@@ -75,6 +75,11 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   only a head it understands completely is hidden, also in the large editor.
 - A reply names the file without its folder, so it survives a new tag. It is written with the message in one file,
   so an interruption never leaves half a link. If the other entry is gone, the line stays in the file and nothing is shown.
+- A link in the text is `[[file name|label]]`, also without the folder. The app only takes it for one with an extension and a label,
+  so `[[ -f x ]]` in a note stays what it is. The label is what the other entry was called when it was linked and never changes.
+  Without its entry a link is shown as plain text and stays in the file. Links count in both directions, also far down in a long note:
+  that is why a note longer than what the stream shows is read whole once.
+- Dates and tags inside a link belong to the other entry and are ignored.
 - A date in the text is offered, never applied. The due date of an open task moves only when the date in the text itself changed,
   so a corrected typo does not overwrite a date picked by hand.
 - Ticking off or dating rewrites the one file like any edit, through `startWrite`.

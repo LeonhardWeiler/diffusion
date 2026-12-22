@@ -8,7 +8,6 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextRange
 import kotlin.math.roundToInt
 
 internal class CaretScroller(private val scrollState: ScrollState) {
@@ -50,12 +49,12 @@ internal class CaretScroller(private val scrollState: ScrollState) {
 
 internal fun caretRectOf(
     layout: TextLayoutResult?,
-    selection: TextRange,
+    caret: Int,
     textTop: Float,
 ): Rect? {
     if (layout == null) return null
 
-    val offset = selection.start.coerceIn(0, layout.layoutInput.text.length)
+    val offset = caret.coerceIn(0, layout.layoutInput.text.length)
 
     return layout.getCursorRect(offset).translate(0f, textTop)
 }

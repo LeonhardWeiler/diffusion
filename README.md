@@ -50,6 +50,8 @@ The folder of a note is its tag. Type `#` while writing to pick one or make a ne
 
 Swipe an entry to the right to reply to it: what you send next belongs to it and shows its first line above the text. Tapping that line goes to the entry, back returns. "2 linked" on an entry shows everything that belongs together, and what you write there belongs to it too. The cross beside the line in an opened entry removes the link, not the entry.
 
+Type `@` and a few letters to link to another entry in the middle of a text. `@` alone offers entries that resemble what you wrote. Tapping a link goes to the entry; in an opened entry that works until you tap the text to write. A link keeps its words when the other entry changes, and becomes plain text when that entry is gone.
+
 Swipe an entry far to the right to make it a task, and again to make it a plain note. A date or time in your text, such as "tomorrow at 10:00" or "23.12.", never makes a task by itself: the app offers it while you write, and one tap accepts. Tap the date of a task to change or remove it. If you later change the date in the text, the task follows. The button above the message field shows only the open tasks, the most urgent at the bottom; what you send there becomes a task.
 
 Tapping an entry opens it for reading. Tap the text to change it, or the arrows for the large editor. A message you have not sent yet is still there when you come back.
