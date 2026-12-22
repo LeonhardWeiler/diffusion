@@ -1,11 +1,14 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -33,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -62,6 +66,7 @@ import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.dueIn
+import io.github.leonhardweiler.diffusion.data.index.isRecording
 import io.github.leonhardweiler.diffusion.data.index.linkedTo
 import io.github.leonhardweiler.diffusion.data.index.messageNamed
 import io.github.leonhardweiler.diffusion.data.index.wordsIn
@@ -195,12 +200,23 @@ fun StreamScreen(
     // up here, so that what comes back always finds them
     val gallery = rememberLauncherForActivityResult(PickMultipleVisualMedia(), vm::attach)
     val camera = rememberLauncherForActivityResult(TakePicture()) { vm.attachTaken() }
+    val microphone = rememberLauncherForActivityResult(RequestPermission()) { isAllowed ->
+        val ui = MyApp.appModule.uiHelper
+        if (isAllowed) vm.startRecording() else ui.makeToast(ui.getString(R.string.error_no_microphone))
+    }
 
     fun openFile(file: Entry) = openFileWithAnotherApp(context, vm.absolutePath(file))
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.saveDraft()
     }
+
+    val activity = LocalActivity.current
+    fun leave() {
+        if (activity?.isChangingConfigurations != true) vm.silence()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { leave() }
+    DisposableEffect(vm) { onDispose { leave() } }
 
     val formats = rememberEntryFormats()
 
@@ -277,6 +293,7 @@ fun StreamScreen(
                     onEntryClick = { entry ->
                         picking = null
                         if (entry.isNote) opened = entry.relativePath
+                        else if (isRecording(entry.fileName)) vm.player.toggle(vm.absolutePath(entry))
                         else openFile(entry)
                     },
                     picking = picking,
@@ -389,15 +406,24 @@ fun StreamScreen(
 
                 val attached by vm.attachments.files.collectAsState()
                 if (attached.isNotEmpty()) HeldFiles(
+                    player = vm.player,
                     modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp),
                     held = attached.map { file ->
                         HeldFile(
                             name = file.name,
                             path = file.name?.let(vm.attachments::pathOf).orEmpty(),
-                            onRemove = { vm.attachments.remove(file) },
+                            onRemove = {
+                                vm.player.close()
+                                vm.attachments.remove(file)
+                            },
                         )
                     },
                 )
+
+                val recordingSince by vm.recorder.since.collectAsState()
+                recordingSince?.let {
+                    RunningRecording(it, Modifier.padding(start = 28.dp, top = 8.dp, end = 12.dp))
+                }
 
                 val linkedTo = (place as? Place.LinkedTo)?.fileName
 
@@ -408,7 +434,7 @@ fun StreamScreen(
                     onPick = { gallery.launch(PickVisualMediaRequest()) },
                     onTakePhoto = {
                         scope.launch {
-                            val photo = uriOf(context, vm.attachments.newPhoto())
+                            val photo = uriOf(context, vm.newPhoto())
                             try {
                                 camera.launch(photo)
                             } catch (_: ActivityNotFoundException) {
@@ -417,6 +443,9 @@ fun StreamScreen(
                             }
                         }
                     },
+                    isRecording = recordingSince != null,
+                    onRecord = { microphone.launch(Manifest.permission.RECORD_AUDIO) },
+                    onStopRecording = vm.recorder::startStop,
                     placeholder = when {
                         linkedTo != null -> R.string.write_to_it
                         isInTasks -> R.string.new_task
@@ -642,6 +671,7 @@ private fun EntryList(
                                 onGoTo = onGoTo,
                                 onFile = onFile,
                                 pathOf = vm::absolutePath,
+                                player = vm.player,
                                 onLinked = { onLinked(row.entry) },
                                 glow = if (row.entry.fileName == glowing) glow else NoGlow,
                             )

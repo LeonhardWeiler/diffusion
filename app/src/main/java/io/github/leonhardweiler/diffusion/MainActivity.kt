@@ -8,24 +8,27 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.helper.plus
 import io.github.leonhardweiler.diffusion.helper.sharedIn
-import io.github.leonhardweiler.diffusion.ui.navigation.NavHost
-import io.github.leonhardweiler.diffusion.ui.navigation.rememberBackstack
 import io.github.leonhardweiler.diffusion.ui.destination.Destination
 import io.github.leonhardweiler.diffusion.ui.destination.SetupDestination
+import io.github.leonhardweiler.diffusion.ui.navigation.NavHost
+import io.github.leonhardweiler.diffusion.ui.navigation.rememberBackstack
 import io.github.leonhardweiler.diffusion.ui.screen.app.AppScreen
 import io.github.leonhardweiler.diffusion.ui.screen.setup.SetupNav
 import io.github.leonhardweiler.diffusion.ui.screen.setup.StoragePermissionScreen
 import io.github.leonhardweiler.diffusion.ui.theme.DiffusionTheme
-import io.github.leonhardweiler.diffusion.ui.utils.crossFade
 import io.github.leonhardweiler.diffusion.ui.theme.Theme
+import io.github.leonhardweiler.diffusion.ui.utils.crossFade
 import io.github.leonhardweiler.diffusion.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -80,6 +83,8 @@ class MainActivity : ComponentActivity() {
 
                 NavHost(
                     backstack = backstack,
+                    // the window is dark, also in the light theme
+                    modifier = Modifier.background(MaterialTheme.colorScheme.background),
                     transition = { _, _, _ -> crossFade() },
                 ) { destination ->
                     when (destination) {

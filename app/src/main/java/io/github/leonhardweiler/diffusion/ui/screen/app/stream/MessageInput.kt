@@ -15,7 +15,9 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,6 +58,9 @@ internal fun MessageInput(
     onExpand: () -> Unit,
     onPick: () -> Unit,
     onTakePhoto: () -> Unit,
+    isRecording: Boolean,
+    onRecord: () -> Unit,
+    onStopRecording: () -> Unit,
 ) {
     val hasText by remember(draft) { derivedStateOf { draft.text.isNotBlank() } }
     val focusRequester = remember { FocusRequester() }
@@ -125,15 +130,29 @@ internal fun MessageInput(
 
         if (attached.any { it.name == null }) return@Row
 
-        if (hasText) {
+        if (isRecording) {
+            IconButton(onClick = onStopRecording) {
+                SimpleIcon(
+                    imageVector = Icons.Rounded.Stop,
+                    contentDescription = stringResource(R.string.stop_recording),
+                )
+            }
+        } else if (hasText) {
             IconButton(onClick = onExpand) {
                 SimpleIcon(
                     imageVector = Icons.Rounded.OpenInFull,
                     contentDescription = stringResource(R.string.open_large_editor),
                 )
             }
+        } else {
+            IconButton(onClick = onRecord) {
+                SimpleIcon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = stringResource(R.string.record_voice_message),
+                )
+            }
         }
-        if (hasText || attached.isNotEmpty()) {
+        if (hasText || attached.isNotEmpty() || isRecording) {
             IconButton(onClick = onSend) {
                 SimpleIcon(
                     imageVector = Icons.AutoMirrored.Rounded.Send,

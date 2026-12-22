@@ -96,6 +96,8 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - What is attached to the draft lies in `.git/diffusion-attached`. The folder is the state, so attachments outlive the process.
   Sending moves the files out first and writes the text last: interrupted halfway, they are entries of their own
   and the text is still in the draft. A copy that did not finish is never attached.
+- Voice messages are recorded as Ogg/Opus into `.git/diffusion-taking`: Ogg plays up to where it ends,
+  an MP4 that was never closed is lost. A call, leaving the app or its end stops a recording and attaches what there is.
 - Whatever is shared into the app goes into the draft and is never sent by itself. Shared uris are read with the rights of the app,
   so only `content:` uris of other apps are taken; otherwise an app could have our private files copied into the repository.
 - The camera writes into `.git/diffusion-taking`. A photo in there is attached when the camera returns or, if the process ended, at the next start.
@@ -167,7 +169,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 ## Navigation & UI
 
 - Own navigation (`ui/navigation/NavHost.kt`): one `ViewModelStore` and `SaveableStateProvider`
-  per entry, cleared only once the destination is off the backstack and off screen.
+  per entry, cleared only once the destination is off the backstack and off screen, never by a rotation.
 - The `BackHandler` must be off when there is nothing to pop. The last composed back handler wins.
 - `GridViewModel.gridItems` is built by `ListInput.gridItems()`. A search shows no folder rows.
 - A destination is saved and restored with the activity, so it holds a path, never a note:
