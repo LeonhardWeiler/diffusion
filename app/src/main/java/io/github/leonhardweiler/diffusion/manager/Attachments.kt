@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.InputStream
 
 private const val TAG = "Attachments"
@@ -27,6 +28,8 @@ private const val TAG = "Attachments"
 internal const val ATTACHED = ".git/diffusion-attached"
 
 private const val ATTACHING = ".git/diffusion-attaching"
+
+private const val TAKING = ".git/diffusion-taking"
 
 /** GitHub takes no larger ones, and then the push of every note fails. */
 const val LIMIT_ATTACHMENT_SIZE = 100_000_000L
@@ -52,6 +55,7 @@ class Attachments(private val repoPath: String, private val env: RepoEnvironment
             if (isLoaded) return@withLock
 
             NodeFs.Folder.fromPath(repoPath, ATTACHING).delete()
+            moveTaken()
 
             val left = buildList {
                 val folder = NodeFs.Folder.fromPath(repoPath, ATTACHED)
@@ -61,6 +65,37 @@ class Attachments(private val repoPath: String, private val env: RepoEnvironment
             isLoaded = true
         }
     }
+
+    /** Where the camera writes to. What lies there is attached by [addTaken], or by [load] if the process ended. */
+    suspend fun newPhoto(): File = withContext(Dispatchers.IO) {
+        addTaken()
+        NodeFs.Folder.fromPath(repoPath, TAKING).create()
+        File(repoPath, "$TAKING/Photo.jpg")
+    }
+
+    suspend fun addTaken(): Unit = withContext(Dispatchers.IO) {
+        naming.withLock {
+            if (!isLoaded) return@withLock
+
+            val taken = moveTaken().map { Attached(generateUid(), it) }
+            _files.update { it + taken }
+        }
+    }
+
+    /** The camera leaves an empty file if nothing was taken. */
+    private suspend fun moveTaken(): List<String> = buildList {
+        val folder = NodeFs.Folder.fromPath(repoPath, TAKING)
+        if (folder.exist()) folder.forEachNodeFs { photo ->
+            if (photo.fileSize() == 0L) return@forEachNodeFs
+
+            val name = freeName(photo.fullName) { fileOf(it).exist() }
+            photo.moveTo(fileOf(name).path)
+                .onSuccess { add(name) }
+                .onFailure { Log.e(TAG, "could not attach a photo", it) }
+        }
+    }
+
+    fun pathOf(name: String): String = fileOf(name).path
 
     /** Only after [load]. Copied at once, as [uri] can only be read for as long as the activity lives. */
     fun add(uri: Uri) {

@@ -1,7 +1,12 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -11,14 +16,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Folder
@@ -65,6 +67,7 @@ import io.github.leonhardweiler.diffusion.data.index.messageNamed
 import io.github.leonhardweiler.diffusion.data.index.wordsIn
 import io.github.leonhardweiler.diffusion.helper.openFileWithAnotherApp
 import io.github.leonhardweiler.diffusion.helper.shareWithAnotherApp
+import io.github.leonhardweiler.diffusion.helper.uriOf
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import io.github.leonhardweiler.diffusion.ui.screen.app.grid.SyncButton
 import io.github.leonhardweiler.diffusion.ui.viewmodel.StreamViewModel
@@ -104,8 +107,6 @@ private val PositionSaver = listSaver<LazyListState, Long>(
 
 private const val GLOW_MS = 1_500
 private val NoGlow = { 0f }
-
-private val ATTACHED_HEIGHT = 168.dp
 
 @Composable
 fun StreamScreen(
@@ -190,6 +191,10 @@ fun StreamScreen(
         vm.take(taken)
         wantsFocus = true
     }
+
+    // up here, so that what comes back always finds them
+    val gallery = rememberLauncherForActivityResult(PickMultipleVisualMedia(), vm::attach)
+    val camera = rememberLauncherForActivityResult(TakePicture()) { vm.attachTaken() }
 
     fun openFile(file: Entry) = openFileWithAnotherApp(context, vm.absolutePath(file))
 
@@ -383,11 +388,16 @@ fun StreamScreen(
                 }
 
                 val attached by vm.attachments.files.collectAsState()
-                if (attached.isNotEmpty()) Column(
-                    Modifier.heightIn(max = ATTACHED_HEIGHT).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)
-                ) {
-                    attached.forEach { file -> FileBar(file.name, onRemove = { vm.attachments.remove(file) }) }
-                }
+                if (attached.isNotEmpty()) HeldFiles(
+                    modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp),
+                    held = attached.map { file ->
+                        HeldFile(
+                            name = file.name,
+                            path = file.name?.let(vm.attachments::pathOf).orEmpty(),
+                            onRemove = { vm.attachments.remove(file) },
+                        )
+                    },
+                )
 
                 val linkedTo = (place as? Place.LinkedTo)?.fileName
 
@@ -395,6 +405,18 @@ fun StreamScreen(
                     draft = vm.draft,
                     entries = entries,
                     attached = attached,
+                    onPick = { gallery.launch(PickVisualMediaRequest()) },
+                    onTakePhoto = {
+                        scope.launch {
+                            val photo = uriOf(context, vm.attachments.newPhoto())
+                            try {
+                                camera.launch(photo)
+                            } catch (_: ActivityNotFoundException) {
+                                val ui = MyApp.appModule.uiHelper
+                                ui.makeToast(ui.getString(R.string.error_no_camera))
+                            }
+                        }
+                    },
                     placeholder = when {
                         linkedTo != null -> R.string.write_to_it
                         isInTasks -> R.string.new_task
@@ -619,6 +641,7 @@ private fun EntryList(
                                 },
                                 onGoTo = onGoTo,
                                 onFile = onFile,
+                                pathOf = vm::absolutePath,
                                 onLinked = { onLinked(row.entry) },
                                 glow = if (row.entry.fileName == glowing) glow else NoGlow,
                             )

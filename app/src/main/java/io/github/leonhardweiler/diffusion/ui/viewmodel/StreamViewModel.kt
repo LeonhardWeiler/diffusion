@@ -1,5 +1,7 @@
 package io.github.leonhardweiler.diffusion.ui.viewmodel
 
+import kotlinx.coroutines.flow.first
+import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.foundation.text.input.TextFieldState
@@ -143,6 +145,18 @@ class StreamViewModel : ViewModel() {
         draft.setTextAndPlaceCursorAtEnd(joinedDraft(draft.text.toString(), shared.text))
         shared.uris.forEach(attachments::add)
         saveDraft()
+    }
+
+    /** Picked ones can arrive before the draft is read, if the process ended meanwhile. */
+    fun attach(uris: List<Uri>) {
+        viewModelScope.launch {
+            snapshotFlow { isDraftLoaded.value }.first { it }
+            uris.forEach(attachments::add)
+        }
+    }
+
+    fun attachTaken() {
+        appScope.launch { attachments.addTaken() }
     }
 
     private fun putBack(text: String) {

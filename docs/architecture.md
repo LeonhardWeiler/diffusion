@@ -98,6 +98,8 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   and the text is still in the draft. A copy that did not finish is never attached.
 - Whatever is shared into the app goes into the draft and is never sent by itself. Shared uris are read with the rights of the app,
   so only `content:` uris of other apps are taken; otherwise an app could have our private files copied into the repository.
+- The camera writes into `.git/diffusion-taking`. A photo in there is attached when the camera returns or, if the process ended, at the next start.
+- Photos are kept as they are, not made smaller. Previews are decoded in the size they are shown in and never written to the disk.
 - An attachment may have 100 MB. GitHub refuses larger files, and then no note could be pushed any more.
 - `MainActivity` is `singleTask`: 2 activities would write the same draft.
 - Merging writes the texts into the oldest entry, points the links of all other entries at it and removes the rest last.

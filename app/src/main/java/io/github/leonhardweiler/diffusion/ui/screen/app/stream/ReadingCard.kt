@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -59,8 +57,6 @@ import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.textViewModel
 import kotlinx.coroutines.flow.drop
 
 private const val DIM = 0.6f
-
-private val FILES_HEIGHT = 168.dp
 
 @Composable
 internal fun ReadingCard(
@@ -139,21 +135,18 @@ internal fun ReadingCard(
                         )
                     }
 
-                    message?.entry?.files?.let { files ->
-                        Column(
-                            Modifier
-                                .heightIn(max = FILES_HEIGHT)
-                                .verticalScroll(rememberScrollState())
-                                .padding(start = 16.dp, end = 4.dp),
-                        ) {
-                            files.forEach { file ->
-                                FileBar(
+                    message?.entry?.files?.takeIf { it.isNotEmpty() }?.let { files ->
+                        HeldFiles(
+                            modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+                            held = files.map { file ->
+                                HeldFile(
                                     name = fileTitle(file.fileName),
+                                    path = vm.absolutePath(file),
                                     onRemove = { vm.fileDetached(relativePath, before = textVM.detach(file.fileName)) },
                                     onClick = { onFile(file) },
                                 )
-                            }
-                        }
+                            },
+                        )
                     }
 
                     when (picker) {
