@@ -10,10 +10,17 @@ const val OFFER_CHARS = COMPARED_CHARS + TYPED_CHARS + 1
 
 private const val COMPARED_WORDS = 20
 
+sealed interface Link {
+    val range: IntRange
+}
+
+data class WebLink(override val range: IntRange, val url: String) : Link
+
 /** A link in a text, written as `[[file name|label]]`. The name needs an extension, so that code stays code. */
-data class Ref(val range: IntRange, val fileName: String, val label: String)
+data class Ref(override val range: IntRange, val fileName: String, val label: String) : Link
 
 private val refFormat = Regex("""\[\[(?!\s)((?:(?!\[\[|]])[^|\n])+\.\w+)\|([^\[\]|\n]+)]]""")
+private val webAddress = Regex("""(?<![\p{L}\d])(https?://|www\.)[\p{L}\d][^\s<>"`]*""", RegexOption.IGNORE_CASE)
 private val refAtCursor = Regex("""(?<!\S)@([^\n@\]]{0,$TYPED_CHARS})\z""")
 private val tagSign = Regex("""(?<!\S)#""")
 private val noLabelCharacters = Regex("""[\[\]|\n]""")
@@ -22,6 +29,25 @@ private val comparedWord = Regex("""[\p{L}\d]{4,}""")
 fun refsIn(text: CharSequence): List<Ref> =
     if ("[[" !in text) emptyList()
     else refFormat.findAll(text).map { Ref(it.range, it.groupValues[1], it.groupValues[2]) }.toList()
+
+/** The web addresses in [text], but not those in the labels of its [refs]. */
+fun webLinksIn(text: CharSequence, refs: List<Ref> = emptyList()): List<WebLink> =
+    webAddress.findAll(text).mapNotNull { match ->
+        var address = match.value
+        while (address.last() in ".,;:!?'*" || address.closesTooMuch('(', ')') || address.closesTooMuch('[', ']')) {
+            address = address.dropLast(1)
+        }
+        val start = match.range.first
+        val scheme = match.groupValues[1].lowercase()
+
+        WebLink(
+            range = start until start + address.length,
+            url = if (scheme == "www.") "https://$address" else address.replaceRange(scheme.indices, scheme),
+        ).takeIf { refs.none { ref -> start in ref.range } }
+    }.toList()
+
+private fun String.closesTooMuch(open: Char, close: Char) =
+    last() == close && count { it == close } > count { it == open }
 
 fun withoutRefs(text: String): String = if ("[[" in text) text.replace(refFormat, " ") else text
 

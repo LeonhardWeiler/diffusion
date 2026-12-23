@@ -74,6 +74,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   Without its entry a link is shown as plain text and stays in the file. Links count in both directions, also far down in a long note:
   that is why a note longer than what the stream shows is read whole once.
 - Dates and tags inside a link belong to the other entry and are ignored.
+- The stream shows and searches a text without the signs for headings and bold, a titled one also without blank lines. The card shows what is in the file.
 - A date in the text is offered, never applied. The due date of an open task moves only when the date in the text itself changed,
   so a corrected typo does not overwrite a date picked by hand.
 - Ticking off or dating rewrites the one file like any edit, through `startWrite`.

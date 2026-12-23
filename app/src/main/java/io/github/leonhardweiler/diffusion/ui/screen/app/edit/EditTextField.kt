@@ -1,5 +1,7 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.edit
 
+import io.github.leonhardweiler.diffusion.data.index.webLinksIn
+import io.github.leonhardweiler.diffusion.data.index.Link
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -41,7 +43,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextLayoutResult
-import io.github.leonhardweiler.diffusion.data.index.Ref
 import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.data.index.readable
 import io.github.leonhardweiler.diffusion.data.index.readableOffset
@@ -64,7 +65,7 @@ fun GenericTextField(
     fieldModifier: Modifier = Modifier,
     words: List<String> = emptyList(),
     hasCaret: Boolean = true,
-    onTap: ((Ref?) -> Boolean)? = null,
+    onTap: ((Link?) -> Boolean)? = null,
 ) {
     BoxWithConstraints(modifier = modifier) {
         val fieldMinHeight = minHeight
@@ -92,7 +93,7 @@ fun GenericTextField(
         val targets = rememberRefTargets(vm.entries.collectAsState().value, vm.fileName)
         val refs by remember(vm) { derivedStateOf { refsIn(vm.content.text) } }
 
-        fun refAt(position: Offset): Ref? {
+        fun linkAt(position: Offset): Link? {
             val shown = layout ?: return null
             val at = position - textStart
             val offset = shown.getOffsetForPosition(at)
@@ -100,9 +101,11 @@ fun GenericTextField(
                 it in shown.layoutInput.text.indices && shown.getBoundingBox(it).contains(at)
             } ?: return null
 
-            return readable(vm.content.text, refs).second.find { letter in it.range && it.fileName in targets }
+            val (text, labels) = readable(vm.content.text, refs)
+            return labels.find { letter in it.range && it.fileName in targets }
+                ?: webLinksIn(text, labels).find { letter in it.range }
         }
-        val currentOnTap by rememberUpdatedState { position: Offset -> onTap?.invoke(refAt(position)) == true }
+        val currentOnTap by rememberUpdatedState { position: Offset -> onTap?.invoke(linkAt(position)) == true }
 
         fun caretRect() = caretRectOf(
             // the text changes one layout pass before its layout does

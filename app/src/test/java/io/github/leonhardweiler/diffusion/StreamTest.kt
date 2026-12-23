@@ -68,8 +68,24 @@ class StreamTest {
         assertEquals("flying" to "high", shown("dreams/2026-12-22 flying.md", "high"))
         assertEquals("todos" to "- one", shown("todos.md", "- one"))
         assertEquals("Room" to "Desk", shown("2026-12-22 12.00.00.md", "# Room\n\nDesk"))
+        assertEquals("Desk" to "Wood", shown("2026-12-22 12.00.00.md", "# **Desk**\n\nWood"))
         assertEquals("todos" to "", shown("todos.md", ""))
         assertEquals("cat.png" to "", shown("cat.png", null))
+    }
+
+    @Test
+    fun the_stream_shows_the_text_without_its_markdown_signs() {
+        fun shown(text: String) = entryOf(header("2026-12-22 12.00.00.md"), Written(noon, true), text)
+
+        assertEquals("Plants\nbeans\nlate", shown("# Garden\n\n## Plants\n\n \n**beans**\n\nlate").text)
+        assertEquals("a\n\nb", shown("a\n\nb").text)
+
+        listOf("2**3 and 4**5", "** a **", "#tag", "a # b", "**open", "****").forEach { assertEquals(it, shown(it).text) }
+
+        val entry = shown("## Wall\n**dry** [[a.md|**white** paint]] then [[b.md|grey]], https://a.at/x")
+        assertEquals("Wall\ndry white paint then grey, https://a.at/x", entry.text)
+        assertEquals(listOf("white paint", "grey"), entry.refs.map { entry.text.substring(it.range) })
+        assertEquals(listOf("https://a.at/x"), entry.webLinks.map { entry.text.substring(it.range) })
     }
 
     @Test

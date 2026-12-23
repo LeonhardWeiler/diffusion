@@ -1,5 +1,9 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import androidx.compose.ui.platform.LocalContext
+import io.github.leonhardweiler.diffusion.helper.openUrlInBrowser
+import io.github.leonhardweiler.diffusion.data.index.WebLink
+import io.github.leonhardweiler.diffusion.data.index.Ref
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -206,10 +210,6 @@ private fun CardBar(
     onExpand: () -> Unit,
     onLinked: () -> Unit,
 ) {
-    val date = message?.entry?.written?.let {
-        listOfNotNull(formats.day(it.at.toLocalDate()), formats.time(it)).joinToString(", ")
-    }
-
     Row(
         modifier = Modifier.padding(start = if (task == null) 16.dp else 0.dp, top = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -219,7 +219,7 @@ private fun CardBar(
         Box(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
             EntryMeta(
                 message = message,
-                written = date,
+                written = message?.entry?.written?.let(formats::moment),
                 task = task,
                 tag = tagOf(relativePath),
                 formats = formats,
@@ -255,6 +255,7 @@ private fun CardText(
     // null until the text was tapped: it is read first, with the keyboard already open
     var caret by rememberSaveable { mutableStateOf<Int?>(null) }
     val focusRequester = remember { FocusRequester() }
+    val context = LocalContext.current
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.saveNow()
@@ -277,10 +278,14 @@ private fun CardText(
         fieldModifier = Modifier.focusRequester(focusRequester),
         words = words,
         hasCaret = caret != null,
-        onTap = { ref ->
-            val isFollowed = ref != null && caret == null
-            if (isFollowed) onGoTo(ref.fileName) else caret = vm.content.selection.end
-            isFollowed
+        onTap = { tapped ->
+            val link = tapped.takeIf { caret == null }
+            when (link) {
+                is Ref -> onGoTo(link.fileName)
+                is WebLink -> openUrlInBrowser(context, link.url)
+                null -> caret = vm.content.selection.end
+            }
+            link != null
         },
     )
 
