@@ -200,9 +200,9 @@ private fun rememberClock(): State<LocalDateTime> {
 }
 
 @Composable
-internal fun DayHeading(day: LocalDate, formats: EntryFormats) {
+internal fun DayHeading(day: LocalDate, formats: EntryFormats, modifier: Modifier = Modifier) {
     Text(
-        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
+        modifier = modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
         text = formats.day(day),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

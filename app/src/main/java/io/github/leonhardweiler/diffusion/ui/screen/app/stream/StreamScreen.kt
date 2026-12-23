@@ -11,14 +11,17 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.TakePicture
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -33,7 +36,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -65,7 +67,6 @@ import io.github.leonhardweiler.diffusion.MyApp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
-import io.github.leonhardweiler.diffusion.data.index.dueIn
 import io.github.leonhardweiler.diffusion.data.index.isRecording
 import io.github.leonhardweiler.diffusion.data.index.linkedTo
 import io.github.leonhardweiler.diffusion.data.index.messageNamed
@@ -111,6 +112,7 @@ private val PositionSaver = listSaver<LazyListState, Long>(
     },
 )
 
+private const val CARD_MS = 120
 private const val GLOW_MS = 1_500
 private val NoGlow = { 0f }
 
@@ -291,50 +293,68 @@ fun StreamScreen(
 
                 if (isNarrowed && results?.isExact == false) NothingExact()
 
-                if (isNarrowed && results?.isDone == true && results.rows.isEmpty()) NothingFound(Modifier.weight(1f))
-                else EntryList(
-                    vm = vm,
-                    rows = when {
-                        place is Place.LinkedTo -> linkedRows
-                        place != null -> allRows
-                        isNarrowed -> results?.rows.orEmpty()
-                        onlyTasks -> openTasks
-                        else -> allRows
-                    },
-                    listState = listState,
-                    formats = formats,
-                    words = results?.words.orEmpty(),
-                    onEntryClick = { entry ->
-                        picking = null
-                        if (entry.isNote) opened = entry.relativePath
-                        else if (isRecording(entry.fileName)) vm.player.toggle(vm.absolutePath(entry))
-                        else openFile(entry)
-                    },
-                    picking = picking,
-                    onPicking = { new -> picking = new.takeIf { it != picking } },
-                    selected = selected,
-                    isSelecting = selection.isNotEmpty(),
-                    onSelect = { entry ->
-                        if (selection.isEmpty()) picking = null
-                        val path = entry.relativePath
-                        selected = if (path in selected) selected - path else selected + path
-                    },
-                    onDelete = { delete(listOf(it)) },
-                    onReply = { entry ->
-                        picking = null
-                        vm.replyTo.value = entry.fileName
-                        if (isSearching) vm.closeSearch()
-                        wantsFocus = true
-                    },
-                    onGoTo = { show(Place.At(it)) },
-                    onFile = ::openFile,
-                    onLinked = { show(Place.LinkedTo(it.fileName)) },
-                    glowing = (place as? Place.At)?.fileName,
-                    glow = { glow.value },
-                    modifier = Modifier.weight(1f),
-                )
+                Box(Modifier.weight(1f)) {
+                    if (isNarrowed && results?.isDone == true && results.rows.isEmpty()) NothingFound(Modifier.fillMaxSize())
+                    else EntryList(
+                        vm = vm,
+                        rows = when {
+                            place is Place.LinkedTo -> linkedRows
+                            place != null -> allRows
+                            isNarrowed -> results?.rows.orEmpty()
+                            onlyTasks -> openTasks
+                            else -> allRows
+                        },
+                        listState = listState,
+                        formats = formats,
+                        words = results?.words.orEmpty(),
+                        onEntryClick = { entry ->
+                            picking = null
+                            if (entry.isNote) opened = entry.relativePath
+                            else if (isRecording(entry.fileName)) vm.player.toggle(vm.absolutePath(entry))
+                            else openFile(entry)
+                        },
+                        picking = picking,
+                        onPicking = { new -> picking = new.takeIf { it != picking } },
+                        selected = selected,
+                        isSelecting = selection.isNotEmpty(),
+                        onSelect = { entry ->
+                            if (selection.isEmpty()) picking = null
+                            val path = entry.relativePath
+                            selected = if (path in selected) selected - path else selected + path
+                        },
+                        onDelete = { delete(listOf(it)) },
+                        onReply = { entry ->
+                            picking = null
+                            vm.replyTo.value = entry.fileName
+                            if (isSearching) vm.closeSearch()
+                            wantsFocus = true
+                        },
+                        onGoTo = { show(Place.At(it)) },
+                        onFile = ::openFile,
+                        onLinked = { show(Place.LinkedTo(it.fileName)) },
+                        glowing = (place as? Place.At)?.fileName,
+                        glow = { glow.value },
+                        isAnimated = !isNarrowed,
+                        modifier = Modifier.fillMaxSize(),
+                    )
 
-                UndoBar(vm)
+                    if (selection.isEmpty()) OfferStrip(
+                        vm = vm,
+                        listState = listState,
+                        formats = formats,
+                        results = results,
+                        isSearching = isSearching,
+                        isInTasks = isInTasks,
+                        hasTasks = place !is Place.LinkedTo,
+                        isCovered = opened != null,
+                        onOnlyTasks = {
+                            picking = null
+                            places = emptyList()
+                            onlyTasks = it
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
 
                 if (selection.isNotEmpty()) {
                     if (picking == TagOfSelection) {
@@ -388,23 +408,7 @@ fun StreamScreen(
                     return@Column
                 }
 
-                if (isSearching) {
-                    FilterOffers(vm, results, formats)
-                    return@Column
-                }
-
-                TagSuggestions(vm.draft, vm.tags.collectAsState().value)
-                RefOffers(vm.draft, entries, own = null)
-
-                if (!isInTasks) DraftDueOffer(vm, formats)
-
-                val isWriting by remember { derivedStateOf { vm.draft.text.isNotBlank() } }
-                if (!isWriting && place !is Place.LinkedTo) OpenTasksButton(openTasks, isInTasks) {
-                    picking = null
-                    places = emptyList()
-                    vm.closeSearch()
-                    onlyTasks = it
-                }
+                if (isSearching) return@Column
 
                 val repliesTo = vm.replyTo.value?.let { name ->
                     remember(allRows, name) { allRows.messageNamed(name) }?.entry
@@ -484,8 +488,12 @@ fun StreamScreen(
             }
         }
 
-        opened?.let { path ->
-            ReadingCard(
+        AnimatedContent(
+            targetState = opened,
+            contentKey = { it != null },
+            transitionSpec = { fadeIn(tween(CARD_MS)) togetherWith fadeOut(tween(CARD_MS)) using null },
+        ) { path ->
+            if (path != null) ReadingCard(
                 relativePath = path,
                 vm = vm,
                 words = if (isSearching) vm.results.collectAsState().value?.words.orEmpty() else emptyList(),
@@ -602,34 +610,6 @@ private fun StreamTopBar(
 }
 
 @Composable
-private fun UndoBar(vm: StreamViewModel) {
-    val done = vm.undo.value ?: return
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 28.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            modifier = Modifier.weight(1f),
-            text = done.detail?.let { stringResource(done.text, it) } ?: stringResource(done.text),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        TextButton(onClick = vm::undoLast) { Text(stringResource(R.string.undo)) }
-    }
-}
-
-@Composable
-private fun DraftDueOffer(vm: StreamViewModel, formats: EntryFormats) {
-    val due by remember(vm, formats) { derivedStateOf { dueIn(vm.draft.text, formats.now) } }
-
-    due?.let { DueOffer(it, formats, isAccepted = vm.isTask.value) { accepted -> vm.isTask.value = accepted } }
-}
-
-@Composable
 private fun EntryList(
     vm: StreamViewModel,
     rows: List<StreamRow>,
@@ -649,8 +629,12 @@ private fun EntryList(
     onLinked: (Entry) -> Unit,
     glowing: String?,
     glow: () -> Float,
+    isAnimated: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // entries that come into a list that was empty would all fade in
+    if (rows.isEmpty()) return
+
     // the list holds on to the row it shows, so a new one would arrive out of sight
     SideEffect {
         if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
@@ -662,7 +646,7 @@ private fun EntryList(
         modifier = modifier.fillMaxWidth(),
         state = listState,
         reverseLayout = true,
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = STRIP_HEIGHT),
     ) {
         items(
             items = rows,
@@ -674,8 +658,10 @@ private fun EntryList(
             },
             contentType = { row -> row::class },
         ) { row ->
+            val moving = if (isAnimated) Modifier.animateItem() else Modifier
+
             when (row) {
-                is StreamRow.Message -> Column {
+                is StreamRow.Message -> Column(moving) {
                     val path = row.entry.relativePath
 
                     Box {
@@ -738,7 +724,7 @@ private fun EntryList(
                         }
                     }
                 }
-                is StreamRow.Day -> DayHeading(row.day, formats)
+                is StreamRow.Day -> DayHeading(row.day, formats, moving)
             }
         }
     }

@@ -85,23 +85,31 @@ private fun TextFieldBuffer.insertRef(entry: Entry) {
     placeCursorBeforeCharAt(start + ref.length + 1)
 }
 
-/** Shown while an `@` is being typed, the best one next to the text. */
+/** What an `@` that is being typed can lead to, the best one first. */
 @Composable
-internal fun RefOffers(field: TextFieldState, entries: List<Entry>, own: String?, modifier: Modifier = Modifier) {
+internal fun rememberRefOffers(field: TextFieldState, entries: List<Entry>, own: String?): List<Entry> {
     val offers by produceState(emptyList<Entry>(), field, entries, own) {
         snapshotFlow { field.textToCursor() }.collectLatest { text ->
             value = if (text == null) emptyList()
             else withContext(Dispatchers.Default) { refOffers(text, entries, own) }
         }
     }
-    if (offers.isEmpty()) return
+    return offers
+}
 
-    Column(
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+/** The best one is next to the text. */
+@Composable
+internal fun RefButtons(field: TextFieldState, offers: List<Entry>, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         offers.asReversed().forEach { entry ->
             TagButton(entry.tag, entry.firstLine, isSet = false) { field.edit { insertRef(entry) } }
         }
     }
+}
+
+@Composable
+internal fun RefOffers(field: TextFieldState, entries: List<Entry>, own: String?) {
+    val offers = rememberRefOffers(field, entries, own)
+
+    if (offers.isNotEmpty()) RefButtons(field, offers, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
 }

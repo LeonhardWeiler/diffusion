@@ -139,9 +139,6 @@ internal fun FilterOffers(vm: StreamViewModel, results: Results?, formats: Entry
     val offered = results?.takeIf { it.sign == sign }?.offered?.startingWith(typed, formats::label)
 
     LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (sign == null) items(Sign.entries) {

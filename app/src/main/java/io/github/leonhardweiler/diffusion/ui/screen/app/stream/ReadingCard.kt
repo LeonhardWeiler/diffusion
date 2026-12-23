@@ -183,7 +183,7 @@ internal fun ReadingCard(
                             derivedStateOf { newDueIn(textVM.openedText, textVM.content.text, formats.now) }
                         }
                         due?.let {
-                            Box(modifier = Modifier.padding(start = 4.dp, bottom = 16.dp)) {
+                            Box(modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 12.dp, bottom = 16.dp)) {
                                 DueOffer(it, formats, isAccepted = false) { _ -> setTask(Task(due = it)) }
                             }
                         }
