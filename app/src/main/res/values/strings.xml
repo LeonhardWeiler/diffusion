@@ -185,6 +185,7 @@
     <string name="about">About</string>
     <string name="open_repo">Open local repository</string>
     <string name="clone_remote_repo">Clone remote repository</string>
+    <string name="why_storage_permission">Your notes are normal files in a folder you choose. Android asks for access to all files for that, so allow it in the next step.</string>
     <string name="error_folder_not_on_device">Choose a folder on the device storage. A memory card or a usb stick cannot be used.</string>
     <string name="storage_permission_needed_title">Diffusion cannot reach your notes</string>
     <string name="storage_permission_needed_text">The repository is still set up. Android is not letting the app read files, which is what an update or a fresh install takes away.</string>

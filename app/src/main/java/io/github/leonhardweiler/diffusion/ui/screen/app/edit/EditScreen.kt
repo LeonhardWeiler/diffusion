@@ -1,5 +1,9 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.edit
 
+import io.github.leonhardweiler.diffusion.ui.screen.app.stream.rememberEntryFormats
+import io.github.leonhardweiler.diffusion.ui.screen.app.stream.EntryFormats
+import io.github.leonhardweiler.diffusion.data.index.writtenIn
+import io.github.leonhardweiler.diffusion.data.index.fileTitle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +42,9 @@ import io.github.leonhardweiler.diffusion.ui.screen.app.stream.RefOffers
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.MarkDownVM
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.textViewModel
+
+private fun titleOf(fileName: String, formats: EntryFormats): String =
+    fileTitle(fileName).takeIf { it != fileName } ?: writtenIn(fileName)?.let(formats::moment) ?: fileName
 
 @Composable
 fun EditScreen(
@@ -97,7 +104,7 @@ private fun Editor(
                 title = {
                     Text(
                         modifier = Modifier.fillMaxWidth(),
-                        text = vm.fileName,
+                        text = titleOf(vm.fileName, rememberEntryFormats()),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.tertiary,
                         maxLines = 1,

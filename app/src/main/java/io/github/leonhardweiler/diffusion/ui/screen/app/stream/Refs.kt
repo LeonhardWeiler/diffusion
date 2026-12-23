@@ -1,5 +1,6 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import io.github.leonhardweiler.diffusion.data.index.webLinksIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -29,14 +30,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
+private const val HIT_ALPHA = 0.25f
+
 @Composable
 internal fun refStyle() =
     SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
 
 @Composable
 internal fun hitStyle() = SpanStyle(
-    background = MaterialTheme.colorScheme.primary,
-    color = MaterialTheme.colorScheme.onPrimary,
+    background = MaterialTheme.colorScheme.primary.copy(alpha = HIT_ALPHA),
 )
 
 /** The names of the files that a link in the file [own] can lead to. */
@@ -60,7 +62,7 @@ internal fun rememberRefLabels(targets: Set<String>, words: List<String> = empty
             val labels = readable(asCharSequence(), refs).second
 
             refs.asReversed().forEach { replace(it.range.first, it.range.last + 1, it.label) }
-            labels.filter { it.fileName in known }.forEach { addStyle(style, it.range.first, it.range.last + 1) }
+            (labels.filter { it.fileName in known } + webLinksIn(asCharSequence(), labels)).forEach { addStyle(style, it.range.first, it.range.last + 1) }
             placesOf(marked, asCharSequence().toString()).forEach { addStyle(hitStyle, it.first, it.last + 1) }
 
             // Android copies the whole text for every line it draws if the text is long and pure ASCII

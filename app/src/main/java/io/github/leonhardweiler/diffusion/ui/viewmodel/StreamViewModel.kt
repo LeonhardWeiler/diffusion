@@ -1,5 +1,6 @@
 package io.github.leonhardweiler.diffusion.ui.viewmodel
 
+import io.github.leonhardweiler.diffusion.data.index.plain
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
@@ -547,7 +548,10 @@ class StreamViewModel : ViewModel() {
     private suspend fun readWhole(entry: Entry): String? = withContext(Dispatchers.IO) {
         val file = NodeFs.File.fromPath(repo.path, entry.relativePath)
 
-        toResult { if (file.fileSize() > LIMIT_FILE_SIZE) null else readable(splitHead(file.readText()).second.trim()).first }
+        toResult {
+            if (file.fileSize() > LIMIT_FILE_SIZE) null
+            else plain(readable(splitHead(file.readText()).second.trim()).first, dense = entry.title != null).first
+        }
             .onFailure { Log.w(TAG, "could not read ${entry.relativePath}") }
             .getOrNull()
     }

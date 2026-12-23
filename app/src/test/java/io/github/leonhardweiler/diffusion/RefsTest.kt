@@ -10,6 +10,7 @@ import io.github.leonhardweiler.diffusion.data.index.refBeingTyped
 import io.github.leonhardweiler.diffusion.data.index.refOffers
 import io.github.leonhardweiler.diffusion.data.index.refTo
 import io.github.leonhardweiler.diffusion.data.index.refsIn
+import io.github.leonhardweiler.diffusion.data.index.webLinksIn
 import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -107,5 +108,21 @@ class RefsTest {
     @Test
     fun a_date_in_a_link_belongs_to_the_other_entry() {
         assertNull(dueIn("see [[2026-12-24 10.00.00.md|dentist tomorrow]]", noon))
+    }
+
+    @Test
+    fun a_web_address_ends_where_the_sentence_goes_on() {
+        mapOf(
+            "see https://orf.at/stories/123, then" to "https://orf.at/stories/123",
+            "(http://a.at/b_(c))." to "http://a.at/b_(c)",
+            "[news](https://a.at/?q=1&x=ü#top)" to "https://a.at/?q=1&x=ü#top",
+            "**https://a.at**" to "https://a.at",
+            "Www.orf.at!" to "https://Www.orf.at",
+            "HTTPS://a.at" to "https://a.at",
+            "https:// www. awww.a.at a.at" to null,
+        ).forEach { (text, url) -> assertEquals(listOfNotNull(url), webLinksIn(text).map { it.url }, text) }
+
+        val (shown, refs) = readable("[[a.md|https://a.at/cut…]] https://b.at")
+        assertEquals(listOf("https://b.at"), webLinksIn(shown, refs).map { shown.substring(it.range) })
     }
 }

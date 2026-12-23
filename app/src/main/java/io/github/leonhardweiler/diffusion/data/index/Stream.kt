@@ -17,6 +17,7 @@ private val datedName = Regex("""^(\d{4})-(\d{2})-(\d{2})(?: (\d{2})\.(\d{2})\.(
 data class Written(val at: LocalDateTime, val exact: Boolean)
 
 /**
+ * [title] and [text] are [plain].
  * [isCut] if the file goes on behind [text], [excerpt] is shown instead of it, [refs] are the links in it.
  * [replyTo], [linksTo] and [fileNames] are file names, [linksTo] of all links in the file.
  * [files] are those of [fileNames] that are there, once [holdingFiles] has put them in.
@@ -33,6 +34,7 @@ data class Entry(
     val excerpt: String? = null,
     val replyTo: String? = null,
     val refs: List<Ref> = emptyList(),
+    val webLinks: List<WebLink> = emptyList(),
     val linksTo: Set<String> = emptySet(),
     val fileNames: List<String> = emptyList(),
     val files: List<Entry> = emptyList(),
@@ -155,6 +157,31 @@ fun writtenIn(fileName: String): Written? {
 fun writtenAt(millis: Long, zone: ZoneId = ZoneId.systemDefault()) =
     Written(LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone), exact = true)
 
+private val headingSign = Regex("""^#{1,6} +(?=\S)""", RegexOption.MULTILINE)
+private val bold = Regex("""(?<![\w*])\*\*(?=[^\s*])[^*\n]*(?<=[^\s*])\*\*(?![\w*])""")
+private val blankLines = Regex("""(?<=\n)(?:[ \t]*\n)+""")
+
+/** [text] without the signs for headings and bold and, if it is [dense], without blank lines. [refs] move along. */
+fun plain(text: String, refs: List<Ref> = emptyList(), dense: Boolean): Pair<String, List<Ref>> {
+    val cuts = (
+        headingSign.findAll(text).map { it.range } +
+            bold.findAll(text).flatMap { listOf(it.range.first..it.range.first + 1, it.range.last - 1..it.range.last) } +
+            if (dense) blankLines.findAll(text).map { it.range } else emptySequence()
+        ).sortedBy { it.first }.toList()
+
+    val shown = buildString {
+        var end = 0
+        cuts.forEach {
+            append(text, end, it.first)
+            end = it.last + 1
+        }
+        append(text, end, text.length)
+    }
+    fun moved(offset: Int) = offset - cuts.sumOf { (minOf(offset, it.last + 1) - it.first).coerceAtLeast(0) }
+
+    return shown to refs.map { it.copy(range = moved(it.range.first) until moved(it.range.last + 1)) }
+}
+
 /** [head] is the start of the file, or null if it is no text. */
 fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
     if (head == null) return Entry(header.relativePath, written, title = fileTitle(header.fileName), text = "", isNote = false)
@@ -167,18 +194,22 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
         ?.groupValues?.last()?.trim()
         ?: header.nameWithoutExtension()
 
-    val (shown, refs) = readable(text.removePrefix(heading.orEmpty()).trim())
+    val title = heading?.let { plain(readable(it).first, dense = false).first.trim() }
+        ?: ownName.takeUnless { it.isEmpty() || it.all(Char::isDigit) }
+
+    val (labelled, labels) = readable(text.removePrefix(heading.orEmpty()).trim())
+    val (shown, refs) = plain(labelled, labels, dense = title != null)
 
     return Entry(
         relativePath = header.relativePath,
         written = written,
-        title = heading?.let { readable(it).first.removePrefix("# ").trim() }
-            ?: ownName.takeUnless { it.isEmpty() || it.all(Char::isDigit) },
+        title = title,
         text = shown,
         isNote = true,
         task = taskOf(head),
         replyTo = replyOf(head),
         refs = refs,
+        webLinks = webLinksIn(shown, refs),
         linksTo = refsIn(text).mapTo(HashSet()) { it.fileName },
         fileNames = filesOf(head),
     )

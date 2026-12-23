@@ -1,5 +1,8 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import io.github.leonhardweiler.diffusion.helper.openUrlInBrowser
+import io.github.leonhardweiler.diffusion.data.index.WebLink
+import io.github.leonhardweiler.diffusion.data.index.Link
 import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -124,6 +127,9 @@ internal class EntryFormats(
 
     fun time(written: Written): String? = if (written.exact) time.format(written.at) else null
 
+    fun moment(written: Written): String =
+        listOfNotNull(day(written.at.toLocalDate()), time(written)).joinToString(", ")
+
     fun day(day: LocalDate): String {
         return when {
             day == today -> resources.getString(R.string.today)
@@ -213,6 +219,7 @@ internal fun DayHeading(day: LocalDate, formats: EntryFormats, modifier: Modifie
 internal fun EntryRow(
     message: StreamRow.Message,
     formats: EntryFormats,
+    hasTime: Boolean,
     words: List<String>,
     onClick: () -> Unit,
     onSelect: () -> Unit,
@@ -310,7 +317,7 @@ internal fun EntryRow(
                 val text = entry.excerpt?.takeIf { entry.isNote } ?: entry.text
                 if (text.isNotEmpty()) {
                     Text(
-                        text = marked(text, words, if (entry.excerpt == null) message.refs else emptyList(), onGoTo),
+                        text = marked(text, words, if (entry.excerpt == null) message.refs + entry.webLinks else emptyList(), onGoTo),
                         maxLines = if (entry.title == null) MESSAGE_LINES else TITLED_LINES,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyLarge,
@@ -342,7 +349,7 @@ internal fun EntryRow(
                     FileChip(fileTitle(it.fileName), words = words) { onFile(it) }
                 }
 
-                EntryMeta(message, formats.time(entry.written), entry.task, entry.tag, formats, onDue, onLinked)
+                EntryMeta(message, if (hasTime) formats.time(entry.written) else null, entry.task, entry.tag, formats, onDue, onLinked)
             }
         }
     }
@@ -392,19 +399,24 @@ private fun Modifier.onLongPress(label: String, onLongPress: () -> Unit): Modifi
 private fun marked(
     text: String,
     words: List<String>,
-    refs: List<Ref> = emptyList(),
+    links: List<Link> = emptyList(),
     onGoTo: (fileName: String) -> Unit = {},
 ): AnnotatedString {
     val linkStyle = refStyle()
     val style = hitStyle()
+    val context = LocalContext.current
 
-    return remember(text, words, refs, onGoTo, style, linkStyle) {
+    return remember(text, words, links, onGoTo, style, linkStyle, context) {
         buildAnnotatedString {
             append(text)
-            refs.forEach { ref ->
-                val end = ref.range.last + 1
-                addStyle(linkStyle, ref.range.first, end)
-                addLink(LinkAnnotation.Clickable(ref.fileName) { onGoTo(ref.fileName) }, ref.range.first, end)
+            links.forEach { link ->
+                val end = link.range.last + 1
+                val clickable = when (link) {
+                    is Ref -> LinkAnnotation.Clickable(link.fileName) { onGoTo(link.fileName) }
+                    is WebLink -> LinkAnnotation.Clickable(link.url) { openUrlInBrowser(context, link.url) }
+                }
+                addStyle(linkStyle, link.range.first, end)
+                addLink(clickable, link.range.first, end)
             }
             placesOf(words, text).forEach { addStyle(style, it.first, it.last + 1) }
         }

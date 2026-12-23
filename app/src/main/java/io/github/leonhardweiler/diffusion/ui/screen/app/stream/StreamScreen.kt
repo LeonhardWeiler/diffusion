@@ -306,6 +306,7 @@ fun StreamScreen(
                         },
                         listState = listState,
                         formats = formats,
+                        hasTime = !isInTasks,
                         words = results?.words.orEmpty(),
                         onEntryClick = { entry ->
                             picking = null
@@ -615,6 +616,7 @@ private fun EntryList(
     rows: List<StreamRow>,
     listState: LazyListState,
     formats: EntryFormats,
+    hasTime: Boolean,
     words: List<String>,
     onEntryClick: (Entry) -> Unit,
     picking: Picking?,
@@ -669,6 +671,7 @@ private fun EntryList(
                             EntryRow(
                                 message = row,
                                 formats = formats,
+                                hasTime = hasTime,
                                 words = words,
                                 onClick = { onEntryClick(row.entry) },
                                 onSelect = { onSelect(row.entry) },

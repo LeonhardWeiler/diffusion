@@ -1,5 +1,8 @@
 package io.github.leonhardweiler.diffusion.ui.screen.setup
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -144,6 +147,14 @@ fun NewRepoMethodScreen(
                 text = stringResource(R.string.clone_remote_repo)
             )
         }
+
+        if (!StoragePermissionHelper.isPermissionGranted()) Text(
+            modifier = Modifier.padding(horizontal = 32.dp),
+            text = stringResource(R.string.why_storage_permission),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 
     RequestConfirmationDialog(
