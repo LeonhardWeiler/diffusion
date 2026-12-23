@@ -1,5 +1,7 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app
 
+import io.github.leonhardweiler.diffusion.ui.theme.LocalTagHues
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.ContentTransform
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,37 +47,39 @@ fun AppScreen(
         if (isThere) onRepoChanged() else MyApp.appModule.reminded.value = null
     }
 
-    NavHost(
-        backstack = backstack,
-        transition = ::appTransition,
-    ) {
-        val openEditor = { relativePath: String ->
-            backstack.navigate(AppDestination.Edit(relativePath))
-        }
+    CompositionLocalProvider(LocalTagHues provides MyApp.appModule.activeRepo.tagHues.collectAsState().value) {
+        NavHost(
+            backstack = backstack,
+            transition = ::appTransition,
+        ) {
+            val openEditor = { relativePath: String ->
+                backstack.navigate(AppDestination.Edit(relativePath))
+            }
 
-        when (it) {
-            is AppDestination.Stream -> StreamScreen(
-                onSettingsClick = { backstack.navigate(AppDestination.Settings(SettingsDestination.Main)) },
-                onEditClick = openEditor,
-            )
+            when (it) {
+                is AppDestination.Stream -> StreamScreen(
+                    onSettingsClick = { backstack.navigate(AppDestination.Settings(SettingsDestination.Main)) },
+                    onEditClick = openEditor,
+                )
 
-            is AppDestination.Edit -> EditScreen(
-                relativePath = it.relativePath,
-                onFinished = {
-                    backstack.pop()
-                },
-                onOpen = { entry ->
-                    if (entry.isNote) openEditor(entry.relativePath)
-                    else openFileWithAnotherApp(context, "${MyApp.appModule.activeRepo.path}/${entry.relativePath}")
-                },
-            )
+                is AppDestination.Edit -> EditScreen(
+                    relativePath = it.relativePath,
+                    onFinished = {
+                        backstack.pop()
+                    },
+                    onOpen = { entry ->
+                        if (entry.isNote) openEditor(entry.relativePath)
+                        else openFileWithAnotherApp(context, "${MyApp.appModule.activeRepo.path}/${entry.relativePath}")
+                    },
+                )
 
-            is AppDestination.Settings -> SettingsNav(
-                onBackClick = { backstack.pop() },
-                destination = it.settingsDestination,
-                onAddRepo = onAddRepo,
-                onRepoChanged = onRepoChanged,
-            )
+                is AppDestination.Settings -> SettingsNav(
+                    onBackClick = { backstack.pop() },
+                    destination = it.settingsDestination,
+                    onAddRepo = onAddRepo,
+                    onRepoChanged = onRepoChanged,
+                )
+            }
         }
     }
 }

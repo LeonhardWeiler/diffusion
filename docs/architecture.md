@@ -61,6 +61,8 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   at the date in its file name, else at the commit that added it, never at its mtime.
   A file that is not committed yet uses its mtime until the app starts again.
 - The tag of an entry is its folder, for now. Only `tagOf` and `tagged` know that. A tag exists as long as an entry has it.
+- The tags lie above the notes, the one used last first. A chosen one narrows the notes, tasks and long notes, and what is written gets it.
+  After the swipe a wheel chooses the tag. A long press on a tag, or its pencil in the wheel, renames, colours, merges or removes it.
 - A new tag moves the file, one rename per entry. Renaming a tag to an existing one merges them.
   Interrupted halfway, some entries keep the old tag and nothing is lost; a note never replaces another one of the same name.
 - A task is a front matter head with `task: open` or `task: done`, and `due: 2026-12-23` or `due: 2026-12-23 10:00`.
@@ -204,6 +206,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - A missing storage permission goes to `Destination.MissingPermission`, not the setup.
 - Theme: light or dark only, no dynamic colour, the colours follow T3 Code: neutral greys and 1 blue. Write out the `surfaceContainer*` family.
 - Only tags are coloured. `TagTone` sets lightness and chroma in oklch, so every hue is equally readable; text keeps a contrast of 4.5.
+- The hue of a tag is kept per repository on this device only. A new tag gets the least used hue, and one that is gone keeps its own, as an undo can bring it back.
 - In list rows compose nothing invisible; collect fast `StateFlow`s where they are used.
 - `SimpleIcon` has no default `contentDescription`; `null` only for decorative icons.
 

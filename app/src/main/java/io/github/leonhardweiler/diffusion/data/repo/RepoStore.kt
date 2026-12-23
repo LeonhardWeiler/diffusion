@@ -39,6 +39,13 @@ class RepoStore(context: Context) : PreferencesManager(context, "repositories") 
             booleanPreference("repo.$id.syncOnOpenAndClose", true)
         val syncOnlyOnWifi: BooleanPreference = booleanPreference("repo.$id.syncOnlyOnWifi", false)
         val reminders: StringPreference = stringPreference("repo.$id.reminders")
+        internal val storedTagHues: StringPreference = stringPreference("repo.$id.tagHues")
+
+        val tagHues: Flow<Map<String, Int>> = storedTagHues.flow.map(::huesIn)
+
+        suspend fun changeTagHues(change: (Map<String, Int>) -> Map<String, Int>) = dataStore.editor {
+            storedTagHues.value = storedHues(change(huesIn(storedTagHues.value)))
+        }
 
         internal fun read(preferences: Preferences) = RepoConfig(
             id = id,
@@ -99,6 +106,7 @@ class RepoStore(context: Context) : PreferencesManager(context, "repositories") 
             prefs.syncOnOpenAndClose.forget()
             prefs.syncOnlyOnWifi.forget()
             prefs.reminders.forget()
+            prefs.storedTagHues.forget()
             repoIds.value = kept.joinToString("\n") { it.id }
 
             if (wasActive) activeId.value = kept.firstOrNull()?.id.orEmpty()

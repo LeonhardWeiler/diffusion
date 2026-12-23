@@ -1,5 +1,11 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
@@ -57,6 +63,9 @@ private const val ARM_MS = 220
 private const val AWAY_MS = 180
 private const val FAILED_MS = 1_000L
 
+/** So far up or down, and further than to the side, the finger chooses instead of swiping on. */
+private val PullSlop = 16.dp
+
 private val PillGap = 6.dp
 private val PillInset = 4.dp
 private val PillRadius = 28.dp
@@ -65,7 +74,15 @@ private val IconSize = 24.dp
 private val Overshoot = CubicBezierEasing(0.34f, 1.8f, 0.64f, 1f)
 
 /** [isGone] if the row leaves with it. */
-internal class Swipe(val icon: ImageVector, val onSwiped: () -> Unit, val isGone: Boolean = false)
+internal class Swipe(
+    val icon: ImageVector,
+    val onSwiped: () -> Unit,
+    val isGone: Boolean = false,
+    val pull: Pull? = null,
+)
+
+/** For a swipe that chooses something with up and down while it is held. */
+internal class Pull(val onStart: () -> Unit, val onPull: (dy: Float) -> Unit, val onLeave: () -> Unit)
 
 /**
  * Follows the finger, and a pill in [color] fills the room that this leaves.
@@ -90,6 +107,11 @@ internal fun Swipeable(
     var armed by remember { mutableStateOf<Int?>(null) }
     val scale = remember { Animatable(1f) }
 
+    // since the armed swipe was reached
+    var reachedFrom by remember { mutableFloatStateOf(0f) }
+    var pulled by remember { mutableFloatStateOf(0f) }
+    var isPulling by remember { mutableStateOf(false) }
+
     val near = with(density) { Near.toPx() }
     val flungAt = with(density) { FlungAt.toPx() }
 
@@ -98,13 +120,35 @@ internal fun Swipeable(
     fun reachedAt(at: Float): Int? =
         side(at).indices.lastOrNull { abs(at) >= if (it == 0) near else maxOf(near, width * FAR) }
 
+    fun pullOf(at: Float, index: Int?) = index?.let(side(at)::getOrNull)?.pull
+    val currentPull by rememberUpdatedState { pullOf(offset, armed) }
+    val pullSlop = with(density) { PullSlop.toPx() }
+
     val icons = (toStart + toEnd).map { rememberVectorPainter(it.icon) }
 
     Box(
         modifier = modifier
             .onSizeChanged { width = it.width }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    isPulling = false
+
+                    do {
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.first()
+                        val pull = currentPull() ?: continue
+                        val dy = change.positionChange().y
+
+                        pulled += dy
+                        if (isPulling) pull.onPull(dy)
+                        else isPulling = abs(pulled) > maxOf(pullSlop, abs(offset - reachedFrom))
+                    } while (change.pressed)
+                }
+            }
             .draggable(
                 state = rememberDraggableState { delta ->
+                    if (isPulling) return@rememberDraggableState
+                    val before = pullOf(offset, armed)
                     offset = (offset + if (side(offset + delta).isEmpty()) delta * RESISTANCE else delta)
                         .coerceIn(-width.toFloat(), width.toFloat())
 
@@ -115,6 +159,11 @@ internal fun Swipeable(
                             else HapticFeedbackType.GestureThresholdActivate
                         )
                         armed = reached
+                        reachedFrom = offset
+                        pulled = 0f
+
+                        before?.onLeave()
+                        pullOf(offset, reached)?.onStart()
                         scope.launch {
                             if (reached != null) scale.snapTo(1f)
                             scale.animateTo(if (reached == null) 1f else ARMED_SCALE, tween(ARM_MS, easing = Overshoot))

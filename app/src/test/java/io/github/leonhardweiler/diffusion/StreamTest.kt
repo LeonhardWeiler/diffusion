@@ -9,7 +9,7 @@ import io.github.leonhardweiler.diffusion.data.index.entryOf
 import io.github.leonhardweiler.diffusion.data.index.freeName
 import io.github.leonhardweiler.diffusion.data.index.holdingFiles
 import io.github.leonhardweiler.diffusion.data.index.linkedTo
-import io.github.leonhardweiler.diffusion.data.index.longNotesOf
+import io.github.leonhardweiler.diffusion.data.index.rowsWith
 import io.github.leonhardweiler.diffusion.data.index.messageNamed
 import io.github.leonhardweiler.diffusion.data.index.monthsAlong
 import io.github.leonhardweiler.diffusion.data.index.nameAt
@@ -200,7 +200,7 @@ class StreamTest {
             StreamRow.Message(entryOf(header(name), Written(at, exact = true), text))
 
         val rows = rowsOf(listOf(row("2026-07-01 12.00.00.md", titled("Trip\nby train")), row("2026-07-01 11.00.00.md", "milk")))
-        assertEquals(listOf("Trip"), longNotesOf(rows).mapNotNull { (it as? StreamRow.Message)?.entry?.title })
+        assertEquals(listOf("Trip"), rowsWith(rows) { it.isLong }.mapNotNull { (it as? StreamRow.Message)?.entry?.title })
 
         mapOf("# Trip" to "# Trip", "Trip" to "# Trip", "" to "").forEach { (text, long) -> assertEquals(long, titled(text)) }
     }

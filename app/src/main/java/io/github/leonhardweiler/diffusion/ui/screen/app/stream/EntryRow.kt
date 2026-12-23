@@ -224,6 +224,7 @@ internal fun EntryRow(
     onSelect: () -> Unit,
     onReply: () -> Unit,
     onTag: () -> Unit,
+    tagPull: Pull,
     onDelete: () -> Unit,
     onDue: () -> Unit,
     onTask: (Task?) -> Unit,
@@ -243,7 +244,7 @@ internal fun EntryRow(
     fun toggleTask() = onTask(if (entry.task != null) null else taskFrom(entry, formats.now))
 
     Swipeable(
-        toStart = listOf(Swipe(Icons.Rounded.Tag, onTag), Swipe(Icons.Rounded.Delete, onDelete, isGone = true)),
+        toStart = listOf(Swipe(Icons.Rounded.Tag, onTag, pull = tagPull), Swipe(Icons.Rounded.Delete, onDelete, isGone = true)),
         toEnd = listOfNotNull(
             Swipe(Icons.AutoMirrored.Rounded.Reply, onReply),
             Swipe(if (entry.task == null) Icons.Rounded.TaskAlt else Icons.Rounded.RemoveDone, ::toggleTask)

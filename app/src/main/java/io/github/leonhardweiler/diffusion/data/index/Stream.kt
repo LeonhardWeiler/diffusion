@@ -313,8 +313,8 @@ fun rowsOf(messages: List<StreamRow.Message>): List<StreamRow> = buildList {
     }
 }
 
-fun longNotesOf(rows: List<StreamRow>): List<StreamRow> =
-    rowsOf(rows.filterIsInstance<StreamRow.Message>().filter { it.entry.isLong })
+fun rowsWith(rows: List<StreamRow>, keep: (Entry) -> Boolean): List<StreamRow> =
+    rowsOf(rows.filterIsInstance<StreamRow.Message>().filter { keep(it.entry) })
 
 /** The first line of [text] as the title that makes it a long note. */
 fun titled(text: String): String = if (text.isEmpty() || text.startsWith("# ")) text else "# $text"

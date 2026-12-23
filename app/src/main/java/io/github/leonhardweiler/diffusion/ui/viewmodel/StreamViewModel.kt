@@ -1,5 +1,6 @@
 package io.github.leonhardweiler.diffusion.ui.viewmodel
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.leonhardweiler.diffusion.data.index.plain
 import android.net.Uri
 import android.util.Log
@@ -31,7 +32,7 @@ import io.github.leonhardweiler.diffusion.data.index.filtersFor
 import io.github.leonhardweiler.diffusion.data.index.fullText
 import io.github.leonhardweiler.diffusion.data.index.joined
 import io.github.leonhardweiler.diffusion.data.index.nearest
-import io.github.leonhardweiler.diffusion.data.index.longNotesOf
+import io.github.leonhardweiler.diffusion.data.index.rowsWith
 import io.github.leonhardweiler.diffusion.data.index.openTasksOf
 import io.github.leonhardweiler.diffusion.data.index.passing
 import io.github.leonhardweiler.diffusion.data.index.readable
@@ -106,6 +107,14 @@ class Results(
 
 /** What the stream shows, and what is sent from it becomes. */
 enum class Shown { All, Tasks, LongNotes }
+
+/** Everything, or only what has [tag]. The most urgent one of [openTasks] is the first. */
+class Stream(
+    val tag: String? = null,
+    val rows: List<StreamRow> = emptyList(),
+    val openTasks: List<StreamRow.Message> = emptyList(),
+    val longNotes: List<StreamRow> = emptyList(),
+)
 
 class StreamViewModel : ViewModel() {
     private val repo = MyApp.appModule.activeRepo
@@ -229,13 +238,13 @@ class StreamViewModel : ViewModel() {
 
     /**
      * The draft on the disk holds the text until its file is written.
-     * Without a reply of its own the message belongs to [linkedTo].
+     * Without a reply of its own the message belongs to [linkedTo], and without a tag of its own it gets [tag].
      */
-    fun send(shown: Shown, linkedTo: String?, onSent: (relativePath: String) -> Unit = {}) {
+    fun send(shown: Shown, tag: String?, linkedTo: String?, onSent: (relativePath: String) -> Unit = {}) {
         if (recorder.since.value != null) {
             viewModelScope.launch {
                 recorder.stop()
-                send(shown, linkedTo, onSent)
+                send(shown, tag, linkedTo, onSent)
             }
             return
         }
@@ -246,7 +255,7 @@ class StreamViewModel : ViewModel() {
         player.close()
         val attached = attachments.take()
         val at = LocalDateTime.now()
-        val (typed, tag) = splitTag(text, tags.value)
+        val (typed, typedTag) = splitTag(text, tags.value)
         val message = if (shown == Shown.LongNotes) titled(typed) else typed
         val due = dueIn(message, at)
         val task = if (shown == Shown.Tasks || isTask.value && due != null) Task(due = due) else null
@@ -262,7 +271,7 @@ class StreamViewModel : ViewModel() {
 
         storageManager.startWrite {
             storageManager.saveDraft(::unsent)
-            val sent = storageManager.createMessage(withReply(withTask(message, task), target), at, tag, attached)
+            val sent = storageManager.createMessage(withReply(withTask(message, task), target), at, typedTag ?: tag, attached)
 
             withContext(Dispatchers.Main) {
                 if (sent.isFailure) {
@@ -415,9 +424,19 @@ class StreamViewModel : ViewModel() {
     fun retagging(relativePaths: List<String>, tag: String?) =
         (relativePaths + heldBy(relativePaths)).associateWith { tagged(it, tag) }
 
-    fun renaming(tag: String, newTag: String) = repo.noteIndex.state.value.notes.keys
+    fun renaming(tag: String, newTag: String?) = repo.noteIndex.state.value.notes.keys
         .filter { tagOf(it) == tag }
         .associateWith { tagged(it, newTag) }
+
+    fun setTagHue(tag: String, hue: Int) {
+        appScope.launch { repo.prefs.changeTagHues { it + (tag to hue) } }
+    }
+
+    /** What belongs to [tag] on this device goes over to [newTag], unless that has its own. */
+    fun follow(tag: String, newTag: String) {
+        if (chosenTag.value == tag) chosenTag.value = newTag
+        appScope.launch { repo.prefs.changeTagHues { hues -> hues + (newTag to (hues[newTag] ?: hues.getValue(tag))) } }
+    }
 
     suspend fun retag(moves: Map<String, String>): Map<String, String> {
         val made = withContext(Dispatchers.IO) {
@@ -450,9 +469,8 @@ class StreamViewModel : ViewModel() {
 
     private var shownTasks = 0
 
-    /** The most urgent one first. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val openTasks: StateFlow<List<StreamRow.Message>> = rows
+    private val openTasks = rows
         .map(::openTasksOf)
         .flowOn(Dispatchers.Default)
         .transformLatest { tasks ->
@@ -461,12 +479,22 @@ class StreamViewModel : ViewModel() {
             shownTasks = tasks.size
             emit(tasks)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val longNotes: StateFlow<List<StreamRow>> = rows
-        .map(::longNotesOf)
+    val chosenTag = MutableStateFlow<String?>(null)
+
+    val stream: StateFlow<Stream> = combine(rows, openTasks, chosenTag) { rows, tasks, chosen ->
+        val tag = chosen?.takeIf { it in tagsOf(rows) }
+        val ofTag = if (tag == null) rows else rowsWith(rows) { it.tag == tag }
+
+        Stream(
+            tag = tag,
+            rows = ofTag,
+            openTasks = if (tag == null) tasks else tasks.filter { it.entry.tag == tag },
+            longNotes = rowsWith(ofTag) { it.isLong },
+        )
+    }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Stream())
 
     val tags: StateFlow<List<String>> = rows
         .map(::tagsOf)
@@ -485,12 +513,13 @@ class StreamViewModel : ViewModel() {
         _isSearching.value = true
     }
 
-    /** The screen saves the search, because this model ends with the activity. */
-    val searchSaver = listSaver<StreamViewModel, Serializable>(
-        save = { listOf(isSearching.value, query.text.toString()) + filters.value },
+    /** The screen saves the search and the tag, because this model ends with the activity. */
+    val saver = listSaver<StreamViewModel, Serializable>(
+        save = { listOf(isSearching.value, query.text.toString(), chosenTag.value.orEmpty()) + filters.value },
         restore = { saved ->
             _isSearching.value = saved[0] as Boolean
             query.setTextAndPlaceCursorAtEnd(saved[1] as String)
+            chosenTag.value = (saved[2] as String).ifEmpty { null }
             _filters.value = saved.filterIsInstance<Filter>()
             this
         },
