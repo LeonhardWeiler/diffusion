@@ -32,6 +32,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -101,6 +103,7 @@ internal fun OfferStrip(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
             .heightIn(min = STRIP_HEIGHT)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.Bottom,

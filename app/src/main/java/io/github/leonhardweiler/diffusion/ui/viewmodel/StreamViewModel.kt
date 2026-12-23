@@ -81,6 +81,7 @@ import java.time.LocalDateTime
 private const val TAG = "StreamViewModel"
 
 private const val DRAFT_DEBOUNCE_MS = 500L
+private const val TICK_MS = 300L
 
 /** [detail] is the tag or the number that [text] names. */
 class Change(@StringRes val text: Int, val detail: Any? = null, val revert: suspend () -> Unit)
@@ -438,10 +439,19 @@ class StreamViewModel : ViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private var shownTasks = 0
+
     /** The most urgent one first. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     val openTasks: StateFlow<List<StreamRow.Message>> = rows
         .map(::openTasksOf)
         .flowOn(Dispatchers.Default)
+        .transformLatest { tasks ->
+            // the tick is seen before its task goes
+            if (tasks.size < shownTasks) delay(TICK_MS)
+            shownTasks = tasks.size
+            emit(tasks)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val tags: StateFlow<List<String>> = rows
