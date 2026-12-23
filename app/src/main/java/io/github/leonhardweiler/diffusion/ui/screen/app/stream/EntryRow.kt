@@ -250,6 +250,7 @@ internal fun EntryRow(
                 .takeIf { entry.isNote },
         ),
         color = tagColor(entry.tag, TagTone.Swipe),
+        iconColor = if (entry.tag == null) MaterialTheme.colorScheme.onSecondaryContainer else Color.White,
         modifier = Modifier
             .padding(bottom = 8.dp)
             .semantics {

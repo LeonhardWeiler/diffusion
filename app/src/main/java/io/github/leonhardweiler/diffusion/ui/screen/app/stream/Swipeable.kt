@@ -77,6 +77,7 @@ internal fun Swipeable(
     toStart: List<Swipe>,
     toEnd: List<Swipe>,
     color: Color,
+    iconColor: Color,
     modifier: Modifier = Modifier,
     content: @Composable (Modifier) -> Unit,
 ) {
@@ -142,14 +143,14 @@ internal fun Swipeable(
             .drawBehind {
                 val shown = armed ?: 0
                 val index = if (offset < 0f) shown else toStart.size + shown
-                if (offset != 0f) icons.getOrNull(index)?.let { drawPill(offset, color, it, IconSize * scale.value) }
+                if (offset != 0f) icons.getOrNull(index)?.let { drawPill(offset, color, iconColor, it, IconSize * scale.value) }
             },
     ) {
         content(Modifier.graphicsLayer { translationX = offset })
     }
 }
 
-private fun DrawScope.drawPill(offset: Float, color: Color, icon: Painter, iconSize: Dp) {
+private fun DrawScope.drawPill(offset: Float, color: Color, iconColor: Color, icon: Painter, iconSize: Dp) {
     val pill = Size(abs(offset) - PillGap.toPx(), size.height - 2 * PillInset.toPx())
     if (pill.width <= 0f || pill.height <= 0f) return
 
@@ -160,7 +161,7 @@ private fun DrawScope.drawPill(offset: Float, color: Color, icon: Painter, iconS
     val side = iconSize.toPx()
     clipRect(left, top, left + pill.width, top + pill.height) {
         translate(left + (pill.width - side) / 2, top + (pill.height - side) / 2) {
-            with(icon) { draw(Size(side, side), colorFilter = ColorFilter.tint(Color.White)) }
+            with(icon) { draw(Size(side, side), colorFilter = ColorFilter.tint(iconColor)) }
         }
     }
 }
