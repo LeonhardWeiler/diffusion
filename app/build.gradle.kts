@@ -124,6 +124,7 @@ kotlin {
 dependencies {
     // AndroidX Core
     implementation(libs.core.ktx)
+    implementation(libs.kotlinx.coroutines.android)
     // installs the recorded baseline profile on first run
     implementation(libs.profileinstaller)
     implementation(libs.lifecycle.runtime.ktx)
@@ -146,11 +147,6 @@ dependencies {
     compileOnly(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.ui.tooling)
-
-    // Markdown
-    implementation(libs.compose.markdown.core)
-    implementation(libs.compose.markdown.renderer)
-    implementation(libs.compose.markdown.android)
 
     // Git. com.jcraft:jsch is abandoned; the fork knows ed25519
     implementation(libs.jgit)

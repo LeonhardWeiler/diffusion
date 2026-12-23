@@ -3,11 +3,9 @@ package io.github.leonhardweiler.diffusion.ui.viewmodel.edit
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -16,9 +14,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.leonhardweiler.diffusion.MyApp
+import io.github.leonhardweiler.diffusion.data.index.Marked
 import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.filesOf
+import io.github.leonhardweiler.diffusion.data.index.linksMarked
 import io.github.leonhardweiler.diffusion.data.index.newDueIn
 import io.github.leonhardweiler.diffusion.data.index.splitHead
 import io.github.leonhardweiler.diffusion.data.index.taskOf
@@ -58,7 +58,6 @@ internal fun saveDelayMillis(length: Int): Long {
 open class TextVM(private var openedNote: Note) : ViewModel() {
     private val repo = MyApp.appModule.activeRepo
     private val storageManager = repo.storageManager
-    private val prefs = MyApp.appModule.appPreferences
 
     val entries = repo.entries
 
@@ -83,16 +82,9 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
 
     private fun text() = head + content.text
 
-    private val _takenOver = mutableIntStateOf(0)
-
-    /** Counts the times a sync changed [content]. */
-    val takenOver: IntState get() = _takenOver
-
     open val inputTransformation: InputTransformation? = null
 
-    private val _isReading =
-        mutableStateOf(prefs.opensInReadingMode(repo.id, openedNote.relativePath))
-    val isReading: State<Boolean> get() = _isReading
+    open val mark: (String) -> Marked = ::linksMarked
 
     init {
         viewModelScope.launch {
@@ -107,12 +99,11 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
         }
     }
 
-    fun setReadOnlyMode(value: Boolean) {
-        _isReading.value = value
-
-        viewModelScope.launch {
-            prefs.setReadingMode(repo.id, openedNote.relativePath, value)
-        }
+    /** [box] holds the brackets of a task in a list. */
+    fun toggleBox(box: IntRange) {
+        val at = content.text.indexOf(']', box.first) - 1
+        content.edit { replace(at, at + 1, if (content.text[at] == ' ') "x" else " ") }
+        saveNow()
     }
 
     fun setTask(task: Task?) {
@@ -202,15 +193,10 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
 
         if (stored.content != text) {
             openedNote = stored
-            takeOver(mergeTexts(base = text, ours = text(), theirs = stored.content))
+            show(mergeTexts(base = text, ours = text(), theirs = stored.content))
         }
 
         if (typed && restored) withContext(Dispatchers.IO) { storageManager.refreshChangeState() }
-    }
-
-    private fun takeOver(text: String) {
-        show(text)
-        _takenOver.intValue++
     }
 
     override fun onCleared() {

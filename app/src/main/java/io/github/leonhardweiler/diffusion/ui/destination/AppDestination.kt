@@ -8,8 +8,5 @@ sealed interface AppDestination : Parcelable {
     data object Stream : AppDestination
 
     @Parcelize
-    data class Edit(val relativePath: String) : AppDestination
-
-    @Parcelize
     data class Settings(val settingsDestination: SettingsDestination) : AppDestination
 }

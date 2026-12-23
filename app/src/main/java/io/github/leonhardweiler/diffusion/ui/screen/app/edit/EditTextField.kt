@@ -1,6 +1,5 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.edit
 
-import io.github.leonhardweiler.diffusion.data.index.webLinksIn
 import io.github.leonhardweiler.diffusion.data.index.Link
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -34,6 +33,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.dp
+import io.github.leonhardweiler.diffusion.data.index.Drawn
+import io.github.leonhardweiler.diffusion.data.index.Mark
+import io.github.leonhardweiler.diffusion.data.index.Ref
+import io.github.leonhardweiler.diffusion.data.index.linesAround
+import io.github.leonhardweiler.diffusion.data.index.shownIn
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -44,10 +51,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextLayoutResult
 import io.github.leonhardweiler.diffusion.data.index.placesOf
-import io.github.leonhardweiler.diffusion.data.index.readable
-import io.github.leonhardweiler.diffusion.data.index.readableOffset
-import io.github.leonhardweiler.diffusion.data.index.refsIn
-import io.github.leonhardweiler.diffusion.ui.screen.app.stream.rememberRefLabels
 import io.github.leonhardweiler.diffusion.ui.screen.app.stream.rememberRefTargets
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
 import kotlinx.coroutines.flow.filterNotNull
@@ -55,7 +58,7 @@ import kotlinx.coroutines.flow.filterNotNull
 /**
  * Marks [words], and shows the first of them until it is scrolled.
  * Without [hasCaret] the field can have the focus, and so the keyboard, but takes no input.
- * [onTap] gets the link that was tapped, and returns whether the caret stays where it is.
+ * A link leads somewhere and a box can be ticked only where nobody writes. [onText] gets every other tap.
  */
 @Composable
 fun GenericTextField(
@@ -65,7 +68,8 @@ fun GenericTextField(
     fieldModifier: Modifier = Modifier,
     words: List<String> = emptyList(),
     hasCaret: Boolean = true,
-    onTap: ((Link?) -> Boolean)? = null,
+    onLink: (Link) -> Unit,
+    onText: () -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier) {
         val fieldMinHeight = minHeight
@@ -85,34 +89,73 @@ fun GenericTextField(
 
         var isFocused by remember { mutableStateOf(false) }
 
+        val boxEdge = with(LocalDensity.current) { 8.dp.toPx() }
         val textStart = with(LocalDensity.current) {
             val padding = TextFieldDefaults.contentPaddingWithoutLabel()
             Offset(padding.calculateStartPadding(LocalLayoutDirection.current).toPx(), padding.calculateTopPadding().toPx())
         }
 
         val targets = rememberRefTargets(vm.entries.collectAsState().value, vm.fileName)
-        val refs by remember(vm) { derivedStateOf { refsIn(vm.content.text) } }
+        val marks = remember(vm) { Marks(vm.mark) }
+
+        fun written() = vm.content.selection.takeIf { isFocused && takesInput }
+            ?.let { linesAround(vm.content.text, it.min, it.max) }
+
+        val shown by remember(vm) { derivedStateOf { marks.of(vm.content.text).shownIn(written()) } }
+
+        // the text changes one layout pass before its layout does
+        fun currentLayout() = layout?.takeIf { it.layoutInput.text.length == shown.text.length + 1 }
 
         fun linkAt(position: Offset): Link? {
-            val shown = layout ?: return null
-            val at = position - textStart
-            val offset = shown.getOffsetForPosition(at)
+            val current = currentLayout() ?: return null
+            val offset = current.getOffsetForPosition(position)
             val letter = listOf(offset - 1, offset).find {
-                it in shown.layoutInput.text.indices && shown.getBoundingBox(it).contains(at)
+                it in shown.text.indices && current.getBoundingBox(it).contains(position)
             } ?: return null
 
-            val (text, labels) = readable(vm.content.text, refs)
-            return labels.find { letter in it.range && it.fileName in targets }
-                ?: webLinksIn(text, labels).find { letter in it.range }
+            return shown.marked.links.find {
+                letter in shown.range(it.range) && (it !is Ref || it.fileName in targets)
+            }?.takeUnless { link -> written()?.let { link.range.first in it } == true }
         }
-        val currentOnTap by rememberUpdatedState { position: Offset -> onTap?.invoke(linkAt(position)) == true }
 
-        fun caretRect() = caretRectOf(
-            // the text changes one layout pass before its layout does
-            layout?.takeIf { it.layoutInput.text.length == refs.readableOffset(vm.content.text.length) + 1 },
-            refs.readableOffset(vm.content.selection.start),
-            textStart.y,
-        )
+        fun boxAt(position: Offset): Mark? {
+            val current = currentLayout() ?: return null
+            val line = current.getLineForVerticalPosition(position.y)
+
+            return shown.drawn.find { sign ->
+                if (sign.drawn != Drawn.Open && sign.drawn != Drawn.Done) return@find false
+                val letter = shown.letters(sign).first
+                current.getLineForOffset(letter) == line &&
+                    position.x < current.getBoundingBox(letter).right + boxEdge &&
+                    position.y in current.getLineTop(line)..current.getLineBottom(line)
+            }
+        }
+
+        fun onTap(at: Offset): Boolean {
+            val position = at - textStart
+            boxAt(position)?.let { vm.toggleBox(it.range) } ?: linkAt(position)?.let(onLink) ?: return false
+            return true
+        }
+
+        /** Behind the last letter of a line that is a paragraph of its own, a tap reaches the start of the next one. */
+        fun lineEndAt(position: Offset): () -> Unit {
+            val current = currentLayout() ?: return {}
+            val seen = shown
+            return {
+                val caret = vm.content.selection
+                if (caret.collapsed && vm.content.text.getOrNull(caret.start - 1) == '\n') {
+                    val line = current.getLineForOffset(seen.offset(caret.start))
+                    if (position.y - textStart.y < current.getLineTop(line)) {
+                        vm.content.edit { placeCursorBeforeCharAt(caret.start - 1) }
+                    }
+                }
+            }
+        }
+        val currentLineEndAt by rememberUpdatedState(::lineEndAt)
+        val currentOnTap by rememberUpdatedState(::onTap)
+        val currentOnText by rememberUpdatedState(onText)
+
+        fun caretRect() = caretRectOf(currentLayout(), shown.offset(vm.content.selection.start), textStart.y)
 
         LaunchedEffect(caretScroller) {
             snapshotFlow {
@@ -138,6 +181,10 @@ fun GenericTextField(
             hitAt = scrollState.value
         }
 
+        val color = LocalContentColor.current
+        val accent = MaterialTheme.colorScheme.primary
+        val onAccent = MaterialTheme.colorScheme.onPrimary
+
         // a TextField that scrolls itself jumps to the first line when the keyboard opens
         Column(modifier = Modifier.verticalScroll(scrollState)) {
             BasicTextField(
@@ -149,6 +196,13 @@ fun GenericTextField(
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
                             if (currentOnTap(up.position)) up.consume()
+                            else {
+                                // the field places the caret in what is seen until then
+                                val stayInLine = currentLineEndAt(up.position)
+                                awaitPointerEvent(PointerEventPass.Final)
+                                stayInLine()
+                                currentOnText()
+                            }
                         }
                     }
                     .onFocusChanged { state ->
@@ -162,16 +216,21 @@ fun GenericTextField(
                     .caretIntoView(),
                 state = vm.content,
                 inputTransformation = inputTransformation,
-                outputTransformation = rememberRefLabels(targets, words),
+                outputTransformation = rememberMarkedText(marks, targets, words) { isFocused && takesInput },
                 onTextLayout = { getResult -> layout = getResult() },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = LocalContentColor.current
+                    color = color,
+                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
                 ),
                 cursorBrush = SolidColor(
                     if (hasCaret) MaterialTheme.colorScheme.primary else Color.Transparent
                 ),
                 decorator = { text ->
-                    Box(Modifier.padding(TextFieldDefaults.contentPaddingWithoutLabel())) { text() }
+                    Box(
+                        Modifier
+                            .padding(TextFieldDefaults.contentPaddingWithoutLabel())
+                            .drawBehind { currentLayout()?.let { drawSigns(shown, it, color, accent, onAccent) } }
+                    ) { text() }
                 },
             )
         }

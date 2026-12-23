@@ -86,7 +86,6 @@ import java.time.LocalDateTime
 import java.io.Serializable
 import kotlin.random.Random
 
-/** What is being picked for an entry. */
 /** Where a tap on a link led to. */
 private sealed interface Place : Serializable {
     val fileName: String
@@ -113,15 +112,13 @@ private const val GLOW_MS = 1_500
 private val NoGlow = { 0f }
 
 @Composable
-fun StreamScreen(
-    onSettingsClick: () -> Unit,
-    onEditClick: (relativePath: String) -> Unit,
-) {
+fun StreamScreen(onSettingsClick: () -> Unit) {
     val vm = viewModel<StreamViewModel>().let { rememberSaveable(it, saver = it.saver) { it } }
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
 
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    var isLarge by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     var chosen by rememberSaveable { mutableStateOf(Shown.All) }
 
@@ -140,6 +137,11 @@ fun StreamScreen(
     val isSearchOpen by vm.isSearching
     val isSearching = isSearchOpen && place == null
     val shown = if (place == null) chosen else Shown.All
+
+    fun open(relativePath: String, inLarge: Boolean) {
+        opened = relativePath
+        isLarge = inLarge
+    }
 
     fun show(new: Place) {
         picking = null
@@ -337,7 +339,7 @@ fun StreamScreen(
                         words = results?.words.orEmpty(),
                         onEntryClick = { entry ->
                             picking = null
-                            if (entry.isNote) opened = entry.relativePath
+                            if (entry.isNote) open(entry.relativePath, inLarge = false)
                             else if (isRecording(entry.fileName)) vm.player.toggle(vm.absolutePath(entry))
                             else openFile(entry)
                         },
@@ -517,7 +519,7 @@ fun StreamScreen(
                         }
                         scope.launch { (if (place is Place.At) allState else listState).scrollToItem(0) }
                     },
-                    onExpand = { vm.send(shown, tag, linkedTo, onSent = onEditClick) },
+                    onExpand = { vm.send(shown, tag, linkedTo, onSent = { open(it, inLarge = true) }) },
                 )
             }
         }
@@ -533,10 +535,8 @@ fun StreamScreen(
                 words = if (isSearching) vm.results.collectAsState().value?.words.orEmpty() else emptyList(),
                 onMoved = { opened = it },
                 onClose = { opened = null },
-                onExpand = {
-                    opened = null
-                    onEditClick(path)
-                },
+                isLarge = isLarge,
+                onLarge = { isLarge = it },
                 onGoTo = { show(Place.At(it)) },
                 onFile = ::openFile,
                 onLinked = { show(Place.LinkedTo(it)) },
