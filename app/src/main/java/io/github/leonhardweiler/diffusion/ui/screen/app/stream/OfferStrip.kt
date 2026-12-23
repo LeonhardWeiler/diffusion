@@ -103,7 +103,7 @@ internal fun OfferStrip(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to MaterialTheme.colorScheme.background))
             .heightIn(min = STRIP_HEIGHT)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.Bottom,
