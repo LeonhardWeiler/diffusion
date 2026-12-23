@@ -57,6 +57,8 @@ import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import io.github.leonhardweiler.diffusion.ui.screen.app.edit.GenericTextField
 import io.github.leonhardweiler.diffusion.ui.viewmodel.StreamViewModel
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
+import io.github.leonhardweiler.diffusion.ui.theme.TagTone
+import io.github.leonhardweiler.diffusion.ui.theme.tagColor
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.textViewModel
 import kotlinx.coroutines.flow.drop
 
@@ -99,7 +101,7 @@ internal fun ReadingCard(
                     .fillMaxWidth()
                     .pointerInput(Unit) { detectTapGestures { } },
                 shape = RoundedCornerShape(20.dp),
-                color = entryColor(tagOf(relativePath)),
+                color = tagColor(tagOf(relativePath), TagTone.Card),
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 val formats = rememberEntryFormats()

@@ -4,6 +4,7 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -44,6 +45,9 @@ data class Entry(
     val fileName: String get() = relativePath.substringAfterLast("/")
     val tag: String? get() = tagOf(relativePath)
     val day: LocalDate get() = written.at.toLocalDate()
+
+    /** Written under a title, unlike a message. */
+    val isLong: Boolean get() = isNote && title != null
     val firstLine: String
         get() = title ?: text.lineSequence().first().ifEmpty { fileNames.firstOrNull()?.let(::fileTitle).orEmpty() }
 
@@ -261,7 +265,9 @@ fun holdingFiles(entries: List<Entry>): List<Entry> {
 }
 
 sealed interface StreamRow {
-    data class Day(val day: LocalDate) : StreamRow
+    val day: LocalDate
+
+    data class Day(override val day: LocalDate) : StreamRow
 
     /**
      * [linked] are the file names of the entries that are linked to this one, in either direction.
@@ -272,7 +278,9 @@ sealed interface StreamRow {
         val repliesTo: Entry? = null,
         val refs: List<Ref> = emptyList(),
         val linked: Set<String> = emptySet(),
-    ) : StreamRow
+    ) : StreamRow {
+        override val day get() = entry.day
+    }
 }
 
 class Links(entries: List<Entry>) {
@@ -302,6 +310,26 @@ fun rowsOf(messages: List<StreamRow.Message>): List<StreamRow> = buildList {
     messages.forEachIndexed { i, message ->
         add(message)
         if (messages.getOrNull(i + 1)?.entry?.day != message.entry.day) add(StreamRow.Day(message.entry.day))
+    }
+}
+
+fun longNotesOf(rows: List<StreamRow>): List<StreamRow> =
+    rowsOf(rows.filterIsInstance<StreamRow.Message>().filter { it.entry.isLong })
+
+/** The first line of [text] as the title that makes it a long note. */
+fun titled(text: String): String = if (text.isEmpty() || text.startsWith("# ")) text else "# $text"
+
+/**
+ * The months of [rows] and where they begin, from 0 for the oldest row to 1 for the newest one.
+ * One that comes nearer than [gap] to a newer one is left out.
+ */
+fun monthsAlong(rows: List<StreamRow>, gap: Float): List<Pair<YearMonth, Float>> = buildList {
+    rows.forEachIndexed { i, row ->
+        val month = YearMonth.from(row.day)
+        if (rows.getOrNull(i + 1)?.let { YearMonth.from(it.day) } == month) return@forEachIndexed
+
+        val part = 1f - i / rows.lastIndex.coerceAtLeast(1).toFloat()
+        if (isEmpty() || last().second - part >= gap) add(month to part)
     }
 }
 

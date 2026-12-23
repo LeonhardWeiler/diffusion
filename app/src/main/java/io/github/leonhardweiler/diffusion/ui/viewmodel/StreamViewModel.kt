@@ -31,6 +31,7 @@ import io.github.leonhardweiler.diffusion.data.index.filtersFor
 import io.github.leonhardweiler.diffusion.data.index.fullText
 import io.github.leonhardweiler.diffusion.data.index.joined
 import io.github.leonhardweiler.diffusion.data.index.nearest
+import io.github.leonhardweiler.diffusion.data.index.longNotesOf
 import io.github.leonhardweiler.diffusion.data.index.openTasksOf
 import io.github.leonhardweiler.diffusion.data.index.passing
 import io.github.leonhardweiler.diffusion.data.index.readable
@@ -45,6 +46,7 @@ import io.github.leonhardweiler.diffusion.data.index.tagOf
 import io.github.leonhardweiler.diffusion.data.index.taskFrom
 import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.data.index.tagsOf
+import io.github.leonhardweiler.diffusion.data.index.titled
 import io.github.leonhardweiler.diffusion.data.index.taskOf
 import io.github.leonhardweiler.diffusion.data.index.withFiles
 import io.github.leonhardweiler.diffusion.data.index.withRecognised
@@ -101,6 +103,9 @@ class Results(
     val sign: Sign?,
     val offered: List<Filter>,
 )
+
+/** What the stream shows, and what is sent from it becomes. */
+enum class Shown { All, Tasks, LongNotes }
 
 class StreamViewModel : ViewModel() {
     private val repo = MyApp.appModule.activeRepo
@@ -226,11 +231,11 @@ class StreamViewModel : ViewModel() {
      * The draft on the disk holds the text until its file is written.
      * Without a reply of its own the message belongs to [linkedTo].
      */
-    fun send(asTask: Boolean, linkedTo: String?, onSent: (relativePath: String) -> Unit = {}) {
+    fun send(shown: Shown, linkedTo: String?, onSent: (relativePath: String) -> Unit = {}) {
         if (recorder.since.value != null) {
             viewModelScope.launch {
                 recorder.stop()
-                send(asTask, linkedTo, onSent)
+                send(shown, linkedTo, onSent)
             }
             return
         }
@@ -241,9 +246,10 @@ class StreamViewModel : ViewModel() {
         player.close()
         val attached = attachments.take()
         val at = LocalDateTime.now()
-        val (message, tag) = splitTag(text, tags.value)
+        val (typed, tag) = splitTag(text, tags.value)
+        val message = if (shown == Shown.LongNotes) titled(typed) else typed
         val due = dueIn(message, at)
-        val task = if (asTask || isTask.value && due != null) Task(due = due) else null
+        val task = if (shown == Shown.Tasks || isTask.value && due != null) Task(due = due) else null
         val target = replyTo.value ?: linkedTo
         val unsent = withReply(withTask(text, task), target)
 
@@ -455,6 +461,11 @@ class StreamViewModel : ViewModel() {
             shownTasks = tasks.size
             emit(tasks)
         }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val longNotes: StateFlow<List<StreamRow>> = rows
+        .map(::longNotesOf)
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val tags: StateFlow<List<String>> = rows

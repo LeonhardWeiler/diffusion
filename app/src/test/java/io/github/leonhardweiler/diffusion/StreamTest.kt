@@ -9,17 +9,22 @@ import io.github.leonhardweiler.diffusion.data.index.entryOf
 import io.github.leonhardweiler.diffusion.data.index.freeName
 import io.github.leonhardweiler.diffusion.data.index.holdingFiles
 import io.github.leonhardweiler.diffusion.data.index.linkedTo
+import io.github.leonhardweiler.diffusion.data.index.longNotesOf
 import io.github.leonhardweiler.diffusion.data.index.messageNamed
+import io.github.leonhardweiler.diffusion.data.index.monthsAlong
 import io.github.leonhardweiler.diffusion.data.index.nameAt
 import io.github.leonhardweiler.diffusion.data.index.rowsOf
 import io.github.leonhardweiler.diffusion.data.index.splitTag
 import io.github.leonhardweiler.diffusion.data.index.streamOf
 import io.github.leonhardweiler.diffusion.data.index.tagNamed
+import io.github.leonhardweiler.diffusion.data.index.titled
 import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.writtenIn
 import io.github.leonhardweiler.diffusion.data.index.NoteHeader
 import kotlinx.coroutines.test.runTest
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -186,6 +191,29 @@ class StreamTest {
             assertEquals(linked, shown.mapNotNull { (it as? StreamRow.Message)?.entry?.relativePath }, name)
             assertEquals(shown.lastOrNull() is StreamRow.Day, linked.isNotEmpty())
         }
+    }
+
+    @Test
+    fun a_note_with_a_title_is_a_long_one() {
+        val at = LocalDateTime.of(2026, 7, 1, 12, 0)
+        fun row(name: String, text: String) =
+            StreamRow.Message(entryOf(header(name), Written(at, exact = true), text))
+
+        val rows = rowsOf(listOf(row("2026-07-01 12.00.00.md", titled("Trip\nby train")), row("2026-07-01 11.00.00.md", "milk")))
+        assertEquals(listOf("Trip"), longNotesOf(rows).mapNotNull { (it as? StreamRow.Message)?.entry?.title })
+
+        mapOf("# Trip" to "# Trip", "Trip" to "# Trip", "" to "").forEach { (text, long) -> assertEquals(long, titled(text)) }
+    }
+
+    @Test
+    fun a_month_stands_where_it_begins_unless_there_is_no_room() {
+        val rows = listOf("2026-07-02", "2026-07-01", "2026-06-30", "2026-05-31", "2026-05-01").map { StreamRow.Day(LocalDate.parse(it)) }
+        val (may, june, july) = (5..7).map { YearMonth.of(2026, it) }
+
+        assertEquals(listOf(july to 0.75f, june to 0.5f, may to 0f), monthsAlong(rows, gap = 0.2f))
+        assertEquals(listOf(july to 0.75f, may to 0f), monthsAlong(rows, gap = 0.3f))
+        assertEquals(listOf(july to 1f), monthsAlong(rows.take(1), gap = 0.2f))
+        assertEquals(emptyList(), monthsAlong(emptyList(), gap = 0.2f))
     }
 
     @Test

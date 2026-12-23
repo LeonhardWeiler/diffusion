@@ -1,95 +1,167 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private val Near = 48.dp
-private val Far = 112.dp
-private val Overshoot = 24.dp
+private val Near = 88.dp
+private const val FAR = 0.6f
 
-internal class Swipe(val icon: ImageVector, val onSwiped: () -> Unit)
+/** A side without a swipe gives way only a little. */
+private const val RESISTANCE = 0.15f
+
+/** A flick is enough from this part of the short way on. */
+private const val FLUNG_FROM = 0.35f
+private val FlungAt = 200.dp
+
+private const val ARMED_SCALE = 0.8f
+private const val ARM_MS = 220
+private const val AWAY_MS = 180
+private const val FAILED_MS = 1_000L
+
+private val PillGap = 6.dp
+private val PillInset = 4.dp
+private val PillRadius = 28.dp
+private val IconSize = 24.dp
+
+private val Overshoot = CubicBezierEasing(0.34f, 1.8f, 0.64f, 1f)
+
+/** [isGone] if the row leaves with it. */
+internal class Swipe(val icon: ImageVector, val onSwiped: () -> Unit, val isGone: Boolean = false)
 
 /**
- * Slides with the finger and back. The first of [toStart] and [toEnd] is for a short way, the second for a long one.
+ * Follows the finger, and a pill in [color] fills the room that this leaves.
+ * The first of [toStart] and [toEnd] is for a short way, the second for a long one.
  * [content] gets the modifier of the part that slides.
  */
 @Composable
 internal fun Swipeable(
     toStart: List<Swipe>,
     toEnd: List<Swipe>,
+    color: Color,
+    iconColor: Color,
     modifier: Modifier = Modifier,
     content: @Composable (Modifier) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val steps = remember(density) { with(density) { listOf(Near.toPx(), Far.toPx()) } }
-    val overshoot = with(density) { Overshoot.toPx() }
+    val scope = rememberCoroutineScope()
 
     var offset by remember { mutableFloatStateOf(0f) }
-    val swipes by rememberUpdatedState(toStart to toEnd)
+    var width by remember { mutableIntStateOf(0) }
+    var armed by remember { mutableStateOf<Int?>(null) }
+    val scale = remember { Animatable(1f) }
 
-    /** The swipe a finger here would make, and whether it is far enough for it. */
-    val reached by remember {
-        derivedStateOf {
-            val possible = if (offset < 0f) swipes.first else if (offset > 0f) swipes.second else emptyList()
-            val step = possible.indices.lastOrNull { abs(offset) >= steps[it] }
+    val near = with(density) { Near.toPx() }
+    val flungAt = with(density) { FlungAt.toPx() }
 
-            possible.getOrNull(step ?: 0)?.let { it to (step != null) }
-        }
-    }
+    fun side(at: Float) = if (at < 0f) toStart else toEnd
+
+    fun reachedAt(at: Float): Int? =
+        side(at).indices.lastOrNull { abs(at) >= if (it == 0) near else maxOf(near, width * FAR) }
+
+    val icons = (toStart + toEnd).map { rememberVectorPainter(it.icon) }
 
     Box(
-        modifier = modifier.draggable(
-            state = rememberDraggableState { delta ->
-                val before = reached
-                offset = (offset + delta).coerceIn(
-                    -(steps[toStart.lastIndex] + overshoot),
-                    steps[toEnd.lastIndex] + overshoot,
-                )
-                if (reached != before && reached?.second == true) {
-                    haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                }
-            },
-            orientation = Orientation.Horizontal,
-            onDragStopped = {
-                reached?.let { (swipe, isFarEnough) -> if (isFarEnough) swipe.onSwiped() }
-                animate(offset, 0f) { value, _ -> offset = value }
-            },
-        ),
-    ) {
-        reached?.let { (swipe, isFarEnough) ->
-            Icon(
-                modifier = Modifier
-                    .align(if (swipe in toStart) Alignment.CenterEnd else Alignment.CenterStart)
-                    .padding(horizontal = 16.dp),
-                imageVector = swipe.icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isFarEnough) 1f else 0.4f),
-            )
-        }
+        modifier = modifier
+            .onSizeChanged { width = it.width }
+            .draggable(
+                state = rememberDraggableState { delta ->
+                    offset = (offset + if (side(offset + delta).isEmpty()) delta * RESISTANCE else delta)
+                        .coerceIn(-width.toFloat(), width.toFloat())
 
+                    val reached = reachedAt(offset)
+                    if (reached != armed) {
+                        haptics.performHapticFeedback(
+                            if (reached == null) HapticFeedbackType.SegmentTick
+                            else HapticFeedbackType.GestureThresholdActivate
+                        )
+                        armed = reached
+                        scope.launch {
+                            if (reached != null) scale.snapTo(1f)
+                            scale.animateTo(if (reached == null) 1f else ARMED_SCALE, tween(ARM_MS, easing = Overshoot))
+                        }
+                    }
+                },
+                orientation = Orientation.Horizontal,
+                onDragStopped = { velocity ->
+                    val isFlung = abs(velocity) > flungAt && velocity * offset > 0f && abs(offset) > near * FLUNG_FROM
+                    val swipe = side(offset).getOrNull(armed ?: if (isFlung) 0 else -1)
+
+                    if (swipe?.isGone == true) {
+                        animate(offset, if (offset < 0f) -width.toFloat() else width.toFloat(), animationSpec = tween(AWAY_MS)) { value, _ ->
+                            offset = value
+                        }
+                        swipe.onSwiped()
+                        // back if it is still there
+                        delay(FAILED_MS)
+                    } else swipe?.onSwiped?.invoke()
+
+                    animate(offset, 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium)) { value, _ -> offset = value }
+                    armed = null
+                    scale.snapTo(1f)
+                },
+            )
+            .drawBehind {
+                val shown = armed ?: 0
+                val index = if (offset < 0f) shown else toStart.size + shown
+                if (offset != 0f) icons.getOrNull(index)?.let { drawPill(offset, color, iconColor, it, IconSize * scale.value) }
+            },
+    ) {
         content(Modifier.graphicsLayer { translationX = offset })
+    }
+}
+
+private fun DrawScope.drawPill(offset: Float, color: Color, iconColor: Color, icon: Painter, iconSize: Dp) {
+    val pill = Size(abs(offset) - PillGap.toPx(), size.height - 2 * PillInset.toPx())
+    if (pill.width <= 0f || pill.height <= 0f) return
+
+    val left = if (offset > 0f) 0f else size.width - pill.width
+    val top = PillInset.toPx()
+    drawRoundRect(color, Offset(left, top), pill, CornerRadius(minOf(pill.height / 2, PillRadius.toPx())))
+
+    val side = iconSize.toPx()
+    clipRect(left, top, left + pill.width, top + pill.height) {
+        translate(left + (pill.width - side) / 2, top + (pill.height - side) / 2) {
+            with(icon) { draw(Size(side, side), colorFilter = ColorFilter.tint(iconColor)) }
+        }
     }
 }

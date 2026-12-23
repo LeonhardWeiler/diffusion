@@ -80,7 +80,9 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Ticking off or dating rewrites the one file like any edit, through `startWrite`.
 - `NoteIndex` holds the first 2000 bytes of every note, read newest first. They outlive the activity, so the stream is complete
   at once after a rotation; a saved scroll position only counts within the process, because a new one shows a part first.
-- What comes and goes above the input field (offers, undo, to-dos) lies on top of the list and never changes its height, so the list does not hop.
+- What comes and goes above the input field (offers, to-dos, long notes) and the undo at the top lie on top of the list and never change its height, so the list does not hop.
+- A long note is one with a title. Its button shows only those, and what is sent meanwhile gets its first line as the title.
+- The stream is the start, so nothing in its top bar leads back; a place a link led to is left with the back of the system.
 - Dates and pickers are English like the texts, with the order and the first day of the week of the region of the phone.
   Speech is recognised in the language of the phone.
 - Search in the stream: `#` tag, `!` kind, `:` date. The same sign widens, different ones and words narrow.
@@ -115,7 +117,8 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Merging writes the texts into the oldest entry, points the links of all other entries at it and removes the rest last.
   Interrupted halfway, a text is there twice, never missing. The result is a task if one of them was open, with the earliest due date.
 - What the stream deletes goes to `.git/diffusion-bin` by rename and stays there until the next deletion or merge.
-  That is why the stream does not ask first. The undo is offered for 10 seconds.
+  That is why the stream does not ask first. The undo is offered for 3 seconds at the top, a shrinking line shows the time left.
+  Android makes it longer for who asked for that, and it stands still while a card is open.
 - Undoing a merge leaves a file alone that was changed in between, so nothing typed since is lost.
 - A tapped entry opens in a card to be read: the keyboard is open, but the field takes no input until the text is tapped.
   It keeps the focus for that; a read-only field would close the keyboard.
@@ -199,7 +202,8 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - A repository already on the device ends the setup in one sync (commit, pull, push).
 - The clone in `GenerateNewSshKeysScreen` is enabled only after the key was copied.
 - A missing storage permission goes to `Destination.MissingPermission`, not the setup.
-- Theme: light or dark only, no dynamic colour. Write out the `surfaceContainer*` family.
+- Theme: light or dark only, no dynamic colour, the colours follow T3 Code: neutral greys and 1 blue. Write out the `surfaceContainer*` family.
+- Only tags are coloured. `TagTone` sets lightness and chroma in oklch, so every hue is equally readable; text keeps a contrast of 4.5.
 - In list rows compose nothing invisible; collect fast `StateFlow`s where they are used.
 - `SimpleIcon` has no default `contentDescription`; `null` only for decorative icons.
 
