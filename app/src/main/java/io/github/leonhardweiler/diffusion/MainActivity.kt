@@ -167,6 +167,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         MyApp.appModule.recogniser.resume()
+
+        // at the first start it waits until the notes are shown
+        val repoManager = MyApp.appModule.repoManager
+        if (repoManager.active.value.gitManager.isRepoInitialized) {
+            MyApp.appModule.appScope.launch { repoManager.syncAllQuietly() }
+        }
     }
 
     override fun onStop() {

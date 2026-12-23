@@ -20,6 +20,7 @@ import io.github.leonhardweiler.diffusion.data.index.NoteHeader
 import io.github.leonhardweiler.diffusion.utils.toResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -33,6 +34,8 @@ import kotlin.Result.Companion.failure
 import kotlin.Result.Companion.success
 
 private const val TAG = "StorageManager"
+
+private const val QUIET_MS = 10_000L
 
 private const val WRITE_TEMP = ".git/diffusion-write"
 
@@ -102,7 +105,24 @@ class StorageManager(private val repo: RepoSession, private val env: RepoEnviron
 
     /** Every note write goes through here, so a sync can wait for it. */
     fun startWrite(f: suspend () -> Unit): Job =
-        env.appScope.launch { f() }.also { lastWrite = it }
+        env.appScope.launch { f() }.also {
+            lastWrite = it
+            syncOnceQuiet()
+        }
+
+    /** Android may freeze the app as soon as it is left, so a sync does not wait for that. */
+    private fun syncOnceQuiet() {
+        quiet?.cancel()
+        quiet = env.appScope.launch {
+            delay(QUIET_MS)
+            if (!repo.syncsByItself()) return@launch
+            // on its own, so the next write does not cancel it
+            env.appScope.launch { if (hasLocalChanges.value) syncWithRemote(announceErrors = false) }
+        }
+    }
+
+    @Volatile
+    private var quiet: Job? = null
 
     @Volatile
     private var lastWrite: Job? = null

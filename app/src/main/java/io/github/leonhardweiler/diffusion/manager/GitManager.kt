@@ -169,6 +169,8 @@ class GitManager(private val context: Context, private val uiHelper: UiHelper) {
         changed(git) || isUnpushed(git)
     }
 
+    suspend fun isUnpushed(): Boolean = safelyAccessGit { isUnpushed(requireGit()) }.getOrDefault(true)
+
     private fun changed(git: Git): Boolean = try {
         isChange(git)
     } catch (e: Exception) {
@@ -204,16 +206,17 @@ class GitManager(private val context: Context, private val uiHelper: UiHelper) {
         }
     }
 
-    /** Commits first: a note may have been written while the fetch was running. */
-    suspend fun mergeFetched(author: GitAuthor): Result<Unit> = safelyAccessGit {
+    /** Commits first: a note may have been written while the fetch was running. False if there was nothing to merge. */
+    suspend fun mergeFetched(author: GitAuthor): Result<Boolean> = safelyAccessGit {
         Log.d(TAG, "merge")
         val git = requireGit()
-        if (!isUnmerged(git)) return@safelyAccessGit
+        if (!isUnmerged(git)) return@safelyAccessGit false
 
         commitChanges(git, author)
 
         try {
             mergeFetched(git, author)
+            true
         } catch (e: Exception) {
             if (e is MergeConflictException) throw e
             throw GitException(uiHelper.getString(R.string.error_pull_repo, detail(e)))

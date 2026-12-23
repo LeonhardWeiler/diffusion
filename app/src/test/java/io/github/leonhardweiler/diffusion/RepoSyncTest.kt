@@ -89,7 +89,8 @@ class RepoSyncTest : GitFixture() {
     private suspend fun write(path: String, text: String) = storage.updateNote(note(path, text), base = "")
 
     private fun fromTheOtherSide(path: String, text: String) {
-        val other = workingRepo("there")
+        val other = workingRepo("there $path")
+        pull(other)
         other.write(path, text)
         commitAll(other, author, "fallback")
         push(other, null)
@@ -97,7 +98,7 @@ class RepoSyncTest : GitFixture() {
     }
 
     private fun readOnTheOtherSide(path: String): String {
-        val other = workingRepo("reader")
+        val other = workingRepo("reader $path")
         pull(other)
         return other.read(path).also { other.close() }
     }
@@ -273,6 +274,30 @@ class RepoSyncTest : GitFixture() {
     }
 
     @Test
+    fun oneConnectionIsEnoughUnlessBothSidesWrote() = syncTest {
+        suspend fun connections(): Int {
+            val before = network.attempts
+            storage.syncWithRemote()
+            assertIs<SyncState.Ok>(storage.syncState.value)
+            return network.attempts - before
+        }
+
+        write("mine.md", "mine")
+        assertEquals(1, connections())
+        assertEquals("mine", readOnTheOtherSide("mine.md"))
+        assertEquals(1, connections())
+
+        fromTheOtherSide("theirs.md", "theirs")
+        assertEquals(1, connections())
+
+        fromTheOtherSide("more.md", "theirs")
+        write("last.md", "more")
+        assertEquals(3, connections())
+        assertEquals("theirs", git.read("more.md"))
+        assertEquals("more", readOnTheOtherSide("last.md"))
+    }
+
+    @Test
     fun aPullWithoutNetworkIsTriedOnceMore() = syncTest {
         fromTheOtherSide("new.md", "news")
         network.failures = 1
@@ -348,7 +373,7 @@ class RepoSyncTest : GitFixture() {
     fun aNoteWrittenDuringThePushKeepsTheDotAndGoesOutNextTime() = syncTest {
         write("first.md", "first")
         network.whileConnecting = {
-            if (network.attempts == 2) write("second.md", "second")
+            if (network.attempts == 1) write("second.md", "second")
         }
 
         storage.syncWithRemote()
