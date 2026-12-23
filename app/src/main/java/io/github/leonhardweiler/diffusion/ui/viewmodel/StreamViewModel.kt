@@ -27,6 +27,7 @@ import io.github.leonhardweiler.diffusion.data.index.dueIn
 import io.github.leonhardweiler.diffusion.data.index.filtersFor
 import io.github.leonhardweiler.diffusion.data.index.fullText
 import io.github.leonhardweiler.diffusion.data.index.joined
+import io.github.leonhardweiler.diffusion.data.index.nearest
 import io.github.leonhardweiler.diffusion.data.index.openTasksOf
 import io.github.leonhardweiler.diffusion.data.index.passing
 import io.github.leonhardweiler.diffusion.data.index.readable
@@ -68,6 +69,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -82,8 +84,18 @@ private const val DRAFT_DEBOUNCE_MS = 500L
 /** [detail] is the tag or the number that [text] names. */
 class Change(@StringRes val text: Int, val detail: Any? = null, val revert: suspend () -> Unit)
 
-/** [offered] are the filters that [sign] can become. */
-class Results(val rows: List<StreamRow>, val isDone: Boolean, val sign: Sign?, val offered: List<Filter>)
+/**
+ * [words] are to be marked. [isExact] is false if [rows] only come near to what was searched for.
+ * [offered] are the filters that [sign] can become.
+ */
+class Results(
+    val rows: List<StreamRow>,
+    val words: List<String>,
+    val isExact: Boolean,
+    val isDone: Boolean,
+    val sign: Sign?,
+    val offered: List<Filter>,
+)
 
 class StreamViewModel : ViewModel() {
     private val repo = MyApp.appModule.activeRepo
@@ -477,23 +489,40 @@ class StreamViewModel : ViewModel() {
         .flatMapLatest { words ->
             val known = HashMap<String, String?>()
 
-            entries.flatMapLatest { search(it, words, known, ::readWhole) }
+            entries.flatMapLatest { search(it, words, known, ::readWhole).map { found -> words to found } }
         }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val results: StateFlow<Results?> =
         combine(
             holdingWords,
             snapshotFlow { _filters.value to signIn(query.text)?.first },
-            entries.map(::Links),
-        ) { found, (filters, sign), links ->
+            entries.map { it to Links(it) },
+            ::Triple,
+        ).transformLatest { (holding, narrowing, all) ->
+            val (words, found) = holding
+            val (filters, sign) = narrowing
+            val (entries, links) = all
             val today = LocalDate.now()
 
-            Results(
-                rows = rowsOf(found.entries.passing(filters, today).map(links::messageOf)),
-                isDone = found.isDone,
-                sign = sign,
-                offered = sign?.let { filtersFor(it, found.entries, filters, today) }.orEmpty(),
+            suspend fun show(found: List<Entry>, words: List<String>, isExact: Boolean, isDone: Boolean) = emit(
+                Results(
+                    rows = rowsOf(found.passing(filters, today).map(links::messageOf)),
+                    words = words,
+                    isExact = isExact,
+                    isDone = isDone,
+                    sign = sign,
+                    offered = sign?.let { filtersFor(it, found, filters, today) }.orEmpty(),
+                )
             )
+
+            val isMissing = found.isDone && words.isNotEmpty() && found.entries.passing(filters, today).isEmpty()
+            show(found.entries, words, isExact = true, isDone = found.isDone && !isMissing)
+            if (!isMissing) return@transformLatest
+
+            val near = nearest(entries.passing(filters, today), words, ::readWhole)
+            if (near.entries.isEmpty()) show(found.entries, words, isExact = true, isDone = true)
+            else show(near.entries, near.words, isExact = false, isDone = true)
         }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

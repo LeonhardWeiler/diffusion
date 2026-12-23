@@ -8,6 +8,7 @@ import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.filtersFor
 import io.github.leonhardweiler.diffusion.data.index.holds
+import io.github.leonhardweiler.diffusion.data.index.nearest
 import io.github.leonhardweiler.diffusion.data.index.passing
 import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.data.index.search
@@ -159,5 +160,40 @@ class SearchTest {
         assertEquals(listOf(message), listOf(message).passing(listOf(Filter.Is(Kind.Photo)), today))
         assertEquals(emptyList(), listOf(message).passing(listOf(Filter.Is(Kind.Audio)), today))
         assertEquals(true, message.holds(listOf("rechnung"), message.text))
+    }
+
+    @Test
+    fun what_fits_best_is_found_despite_a_typo_or_a_missing_word() = runTest {
+        val long = entry("long.md", "Anfang", isCut = true)
+        val notes = listOf(
+            entry("a.md", "Milch und Brot"),
+            entry("b.md", "Die milchige Suppe"),
+            entry("schule/c.md", "Kapitel 3", title = "Protokoll"),
+            long,
+        )
+
+        mapOf(
+            "milhc" to ("ab" to listOf("Milch", "milch")),
+            "mlch" to ("ab" to listOf("Milch", "milch")),
+            "miilch" to ("ab" to listOf("Milch", "milch")),
+            "nilch" to ("ab" to listOf("Milch", "milch")),
+            "milcg" to ("ab" to listOf("Milch", "milch")),
+            "nilhc" to ("" to emptyList()),
+            "botr" to ("" to emptyList()),
+            "brt" to ("" to emptyList()),
+            "nilchige" to ("b" to listOf("milchige")),
+            "milch btot" to ("a" to listOf("milch", "Brot")),
+            "suppe fehlt" to ("b" to listOf("suppe")),
+            "protokol3 #schlue" to ("c" to listOf("Protokoll", "#schule")),
+            "zirkle" to ("l" to listOf("Zirkel")),
+        ).forEach { (query, expected) ->
+            val near = nearest(notes, query.split(" ")) { "Anfang" + " x".repeat(200) + " dann der Zirkel" }
+
+            assertEquals(expected, names(near.entries) to near.words, query)
+        }
+
+        val excerpt = nearest(notes, listOf("zirkle")) { "Anfang" + " x".repeat(200) + " dann der Zirkel" }
+            .entries.single().excerpt
+        assertEquals(true, excerpt?.endsWith("dann der Zirkel"), excerpt)
     }
 }

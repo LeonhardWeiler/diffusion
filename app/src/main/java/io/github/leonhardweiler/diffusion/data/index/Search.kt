@@ -142,11 +142,13 @@ private fun Entry.excerptOf(text: String, words: List<String>): String? {
     return "…" + text.substring(start).take(EXCERPT_CHARS)
 }
 
-internal fun Entry.holds(words: List<String>, text: String): Boolean = words.all { word ->
-    text.contains(word, ignoreCase = true) ||
-        title?.contains(word, ignoreCase = true) == true ||
-        files.any { fileTitle(it.fileName).contains(word, ignoreCase = true) } ||
-        tag?.let { "#$it".contains(word, ignoreCase = true) } == true
+private fun Entry.searched(text: String): List<String> =
+    listOfNotNull(text, title, tag?.let { "#$it" }) + files.map { fileTitle(it.fileName) }
+
+internal fun Entry.holds(words: List<String>, text: String): Boolean {
+    val texts = searched(text)
+
+    return words.all { word -> texts.any { it.contains(word, ignoreCase = true) } }
 }
 
 data class Found(val entries: List<Entry>, val isDone: Boolean)
@@ -194,4 +196,69 @@ fun search(
         }
         show(isDone = i == chunks.lastIndex)
     }
+}
+
+/** With a typo, a shorter word would be found everywhere. */
+private const val TYPO_CHARS = 4
+
+/** Where the word at [start] of [text] ends if it is [word] with 1 letter wrong, missing, too many or swapped with the next. */
+private fun endDespiteTypo(word: String, text: String, start: Int): Int? {
+    fun isSame(i: Int, at: Int) = i < word.length && at < text.length && word[i].equals(text[at], ignoreCase = true)
+
+    val typo = word.indices.first { !isSame(it, start + it) }
+    val at = start + typo
+
+    fun endIfRestFits(typed: Int, from: Int): Int? {
+        val rest = word.length - typed
+        return (from + rest).takeIf { text.regionMatches(from, word, typed, rest, ignoreCase = true) }
+    }
+
+    return (if (isSame(typo, at + 1) && isSame(typo + 1, at)) endIfRestFits(typo + 2, at + 2) else null)
+        ?: (if (text.getOrNull(at)?.isLetterOrDigit() == true) endIfRestFits(typo + 1, at + 1) else null)
+        ?: endIfRestFits(typo, at + 1)
+        ?: endIfRestFits(typo + 1, at)
+}
+
+/** How [word] is written in [texts], with a typo only if it is nowhere in full. */
+private fun spellingsOf(word: String, texts: List<String>): List<String> = when {
+    texts.any { it.contains(word, ignoreCase = true) } -> listOf(word)
+    word.length < TYPO_CHARS -> emptyList()
+    else -> texts.flatMap { text ->
+        text.indices
+            .filter { !text[it].isWhitespace() && (it == 0 || !text[it - 1].isLetterOrDigit()) }
+            .mapNotNull { start -> endDespiteTypo(word, text, start)?.let { text.substring(start, it) } }
+    }
+}
+
+/** [words] are the searched ones as they are written in [entries]. */
+class Nearest(val entries: List<Entry>, val words: List<String>)
+
+/** The [entries] that hold the most of [words], each with up to 1 typo. For when none holds all of them. */
+suspend fun nearest(entries: List<Entry>, words: List<String>, readWhole: suspend (Entry) -> String?): Nearest {
+    var most = 1
+    val found = mutableListOf<Entry>()
+    val written = mutableSetOf<String>()
+
+    entries.chunked(READS_AT_ONCE).forEach { chunk ->
+        val texts = coroutineScope {
+            chunk.map { async { if (it.isCut) readWhole(it) ?: it.text else it.text } }.awaitAll()
+        }
+
+        chunk.zip(texts) { entry, text ->
+            val searched = entry.searched(text)
+            val spellings = words.map { spellingsOf(it, searched) }.filter { it.isNotEmpty() }
+
+            if (spellings.size > most) {
+                most = spellings.size
+                found.clear()
+                written.clear()
+            }
+            if (spellings.size == most) {
+                val own = spellings.flatten()
+                written += own
+                found += entry.copy(excerpt = entry.excerptOf(text, own))
+            }
+        }
+    }
+    return Nearest(found, written.toList())
 }

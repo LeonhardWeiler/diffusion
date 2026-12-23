@@ -171,6 +171,16 @@ private val Sign.label
     }
 
 @Composable
+internal fun NothingExact() {
+    Text(
+        text = stringResource(R.string.nothing_exact),
+        modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+@Composable
 internal fun NothingFound(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Text(

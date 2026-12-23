@@ -62,6 +62,7 @@ private const val DIM = 0.6f
 internal fun ReadingCard(
     relativePath: String,
     vm: StreamViewModel,
+    words: List<String>,
     onMoved: (relativePath: String) -> Unit,
     onClose: () -> Unit,
     onExpand: () -> Unit,
@@ -175,7 +176,7 @@ internal fun ReadingCard(
                         null -> {}
                     }
 
-                    CardText(textVM, hasFocus = picker == null, onGoTo, Modifier.weight(1f, fill = false))
+                    CardText(textVM, words, hasFocus = picker == null, onGoTo, Modifier.weight(1f, fill = false))
 
                     if (task == null) {
                         val due by remember(textVM, formats) {
@@ -244,7 +245,13 @@ private fun CardBar(
 }
 
 @Composable
-private fun CardText(vm: TextVM, hasFocus: Boolean, onGoTo: (fileName: String) -> Unit, modifier: Modifier = Modifier) {
+private fun CardText(
+    vm: TextVM,
+    words: List<String>,
+    hasFocus: Boolean,
+    onGoTo: (fileName: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     // null until the text was tapped: it is read first, with the keyboard already open
     var caret by rememberSaveable { mutableStateOf<Int?>(null) }
     val focusRequester = remember { FocusRequester() }
@@ -268,6 +275,7 @@ private fun CardText(vm: TextVM, hasFocus: Boolean, onGoTo: (fileName: String) -
         scrollState = rememberScrollState(),
         modifier = modifier,
         fieldModifier = Modifier.focusRequester(focusRequester),
+        words = words,
         hasCaret = caret != null,
         onTap = { ref ->
             val isFollowed = ref != null && caret == null
