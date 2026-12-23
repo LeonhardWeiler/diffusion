@@ -174,7 +174,7 @@ private val Sign.label
 internal fun NothingExact() {
     Text(
         text = stringResource(R.string.nothing_exact),
-        modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyMedium,
     )
