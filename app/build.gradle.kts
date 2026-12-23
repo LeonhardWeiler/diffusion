@@ -66,6 +66,10 @@ android {
         }
     }
 
+    bundle {
+        language.enableSplit = false
+    }
+
     buildFeatures {
         buildConfig = true
         compose = true

@@ -1,6 +1,8 @@
 package io.github.leonhardweiler.diffusion
 
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
@@ -17,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.leonhardweiler.diffusion.helper.appLocale
 import io.github.leonhardweiler.diffusion.helper.plus
 import io.github.leonhardweiler.diffusion.helper.sharedIn
 import io.github.leonhardweiler.diffusion.manager.remindedIn
@@ -38,6 +41,11 @@ import kotlinx.coroutines.runBlocking
 class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "MainActivity"
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        applyOverrideConfiguration(Configuration().apply { setLocale(appLocale()) })
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
