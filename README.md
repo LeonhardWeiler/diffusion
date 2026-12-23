@@ -62,6 +62,8 @@ Hold an entry to select it, then tap others to add them. Merging puts them all i
 
 The magnifier searches the stream. Type words, or start with a sign and pick what is offered: `#` for a tag, `!` for a kind (photo, audio, long, short, open, closed) and `:` for a date, where `:24.12` finds a single day. 2 tags show entries of either; a tag and a date show only what fits both. Backspace removes what was picked last.
 
+The search also finds what is said in voice messages and written in photos. The phone recognises that by itself while the app is open; no photo or recording is sent anywhere. This needs the Google Play services, and for voice messages also Android 13, the microphone permission and the phone set to the language you speak. A missing language is downloaded once on Wi-Fi. Not every word is understood, and only the first 10 minutes of a recording are heard.
+
 If nothing fits exactly, the closest entries are shown: with 1 typo per word, or without all of the words. A tapped result opens at the first hit.
 
 The app always shows exactly one repository. Tapping another one under **Settings → Repositories** switches to it. Closing a repository only makes Diffusion forget where it is; the folder and its notes stay untouched.
