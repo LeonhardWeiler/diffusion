@@ -1,102 +1,56 @@
 package io.github.leonhardweiler.diffusion.ui.screen.settings
 
 import android.content.ClipData
-import android.content.ClipDescription
-import android.util.Log
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import io.github.leonhardweiler.diffusion.BuildConfig
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.ui.component.AppPage
-import io.github.leonhardweiler.diffusion.ui.component.CustomDropDown
-import io.github.leonhardweiler.diffusion.ui.component.CustomDropDownModel
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.io.BufferedReader
+import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.io.InputStreamReader
-import kotlin.math.max
-import kotlin.math.min
 
-private const val TAG = "LogsScreen"
-
-private enum class LogLevel(val logCat: String) {
-    ERROR("E"),
-    WARNING("W"),
-    INFO("I"),
-    DEBUG("D"),
-}
-
-private val TextSizeRange = -1..3
-
-@Composable
-private fun getTextStyleFromInt(id: Int): TextStyle {
-    return when (id) {
-        -1 -> MaterialTheme.typography.bodySmall.copy(
-            fontSize = 8.sp,
-            lineHeight = 10.sp
-        )
-        0 -> MaterialTheme.typography.bodySmall.copy(
-            fontSize = 10.sp,
-            lineHeight = 12.sp
-        )
-        1 -> MaterialTheme.typography.bodySmall
-        2 -> MaterialTheme.typography.bodyMedium
-        3 -> MaterialTheme.typography.bodyLarge
-        else -> throw Exception("invalid text size $id")
-    }
+private enum class LogLevel(val label: Int, val letter: Char) {
+    ERROR(R.string.log_errors, 'E'),
+    WARNING(R.string.log_warnings, 'W'),
+    INFO(R.string.log_info, 'I'),
+    DEBUG(R.string.log_all, 'D'),
 }
 
 @Composable
 fun LogsScreen(
     onBackClick: () -> Unit,
 ) {
-    val logLevel = remember {
-        mutableStateOf(LogLevel.ERROR)
-    }
-
-    val initTextValue = stringResource(R.string.loading)
-
-    val logState: MutableState<String> = remember {
-        mutableStateOf(initTextValue)
-    }
-
-    val scope = rememberCoroutineScope()
-
-    SideEffect {
-        scope.launch(Dispatchers.IO) {
-            logState.value = getLogs(logLevel.value)
-        }
-    }
-
-    val textSizeId: MutableState<Int> = remember {
-        mutableIntStateOf(1)
+    var level by rememberSaveable { mutableStateOf(LogLevel.ERROR) }
+    val lines by produceState(emptyList(), level) {
+        value = withContext(Dispatchers.IO) { newestLogsFirst(level) }
     }
 
     AppPage(
@@ -104,100 +58,62 @@ fun LogsScreen(
         onBackClick = onBackClick,
         disableVerticalScroll = true,
         actions = {
-            IconButton(
-                onClick = {
-                    textSizeId.value = max(textSizeId.value - 1, TextSizeRange.first)
-                }
-            ) {
-                SimpleIcon(
-                    imageVector = Icons.Default.Remove,
-                    contentDescription = stringResource(R.string.decrease_text_size)
-                )
-            }
+            val clipboard = LocalClipboard.current
+            val scope = rememberCoroutineScope()
 
             IconButton(
                 onClick = {
-                    textSizeId.value = min(textSizeId.value + 1, TextSizeRange.last)
+                    val log = lines.asReversed().joinToString("\n")
+                    scope.launch {
+                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, log)))
+                    }
                 }
             ) {
                 SimpleIcon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = stringResource(R.string.increase_text_size)
-                )
-            }
-
-            val logLevelExpanded = remember {
-                mutableStateOf(false)
-            }
-
-            val options: MutableList<CustomDropDownModel> = LogLevel.entries.map {
-                CustomDropDownModel(text = it.toString()) {
-                    logLevel.value = it
-                    scope.launch(Dispatchers.IO) {
-                        logState.value = getLogs(logLevel.value)
-                    }
-                }
-            }.toMutableList()
-
-            val clipboardManager = LocalClipboard.current
-
-            options.add(
-                CustomDropDownModel(
-                    text = stringResource(R.string.copy_all_logs),
-                    onClick = {
-                        val data = ClipData(
-                            ClipDescription(
-                                "logs of diffusion",
-                                arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN)
-                            ),
-                            ClipData.Item(logState.value)
-                        )
-
-                        scope.launch {
-                            clipboardManager.setClipEntry(ClipEntry(data))
-                        }
-                    }
-                ))
-
-            CustomDropDown(expanded = logLevelExpanded, options = options)
-            IconButton(onClick = { logLevelExpanded.value = true }) {
-                SimpleIcon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = stringResource(R.string.more_options)
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = stringResource(R.string.copy_all_logs)
                 )
             }
         }
     ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LogLevel.entries.forEach {
+                FilterChip(
+                    selected = it == level,
+                    onClick = { level = it },
+                    label = { Text(stringResource(it.label)) },
+                )
+            }
+        }
+
         SelectionContainer {
-            Text(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState())
-                    .fillMaxSize()
-                    .padding(5.dp),
-                text = logState.value,
-                style = getTextStyleFromInt(id = textSizeId.value)
-            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                reverseLayout = true,
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top),
+            ) {
+                items(lines) {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
         }
     }
 }
 
-private fun getLogs(logLevel: LogLevel): String {
-    try {
-        Log.d(TAG, "run logcat")
-        val process = Runtime.getRuntime()
-            .exec("logcat -d --format=time *:${logLevel.logCat} | grep ${BuildConfig.APPLICATION_ID}")
-
-        BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-            val log = StringBuilder()
-            var line: String? = reader.readLine()
-            while (line != null) {
-                log.appendLine(line)
-                line = reader.readLine()
-            }
-            return log.toString()
-        }
-    } catch (e: IOException) {
-        return "Error while try to get the logs: ${e.message}"
-    }
+private fun newestLogsFirst(level: LogLevel): List<String> = try {
+    ProcessBuilder("logcat", "-d", "--format=time", "*:${level.letter}")
+        .start()
+        .inputStream
+        .bufferedReader()
+        .useLines { it.toList().asReversed() }
+} catch (e: IOException) {
+    listOf(e.message.orEmpty())
 }

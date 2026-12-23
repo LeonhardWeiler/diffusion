@@ -44,7 +44,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 ## Note index
 
 - The files are the only source of truth. `NoteIndex.rebuild` reads the working tree at start,
-  after a pull and from the settings reload row. No database, no text held in memory.
+  after a pull and from the reload row in the settings of the repository. No database, no text held in memory.
 - Files above `LIMIT_FILE_SIZE` (2 MB) are listed but not searched or opened.
 - `IndexState` is an immutable snapshot.
 - Files are read side by side: one after the other takes 5 s for 2000 notes on a Galaxy A71, 64 at once 0.7 s.

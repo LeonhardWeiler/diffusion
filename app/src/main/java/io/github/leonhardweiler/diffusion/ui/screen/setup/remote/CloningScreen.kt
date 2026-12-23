@@ -57,7 +57,7 @@ fun CloningScreen(
             Button(
                 onClick = onShowLogs
             ) {
-                Text(stringResource(R.string.show_logs))
+                Text(stringResource(R.string.logs))
             }
         }
 

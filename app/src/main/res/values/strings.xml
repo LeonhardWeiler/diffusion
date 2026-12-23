@@ -3,11 +3,8 @@
 
     <!-- Labels for icon only buttons, announced by screen readers -->
     <string name="back">Back</string>
-    <string name="more_options">More options</string>
     <string name="clear_selection">Clear selection</string>
     <string name="open_in_browser">Open in browser</string>
-    <string name="decrease_text_size">Decrease text size</string>
-    <string name="increase_text_size">Increase text size</string>
 
     <string name="send">Send</string>
     <string name="open_large_editor">Open the large editor</string>
@@ -115,28 +112,31 @@
     <string name="settings">Settings</string>
     <string name="sync_with_remote">Sync with the remote</string>
     <string name="sync_not_synced">%1$s — changes not synced yet</string>
-    <string name="user_interface">User interface</string>
-    <string name="repository">Repository</string>
-    <string name="remote_url">Remote url</string>
-    <string name="git_author_name">Git author name</string>
-    <string name="git_author_email">Git author email</string>
+    <string name="appearance">Appearance</string>
+    <string name="sync">Sync</string>
+    <string name="sync_now">Sync now</string>
+    <string name="remote">Remote</string>
+    <string name="remote_url">Address</string>
+    <string name="git_author">Author in git</string>
+    <string name="name">Name</string>
+    <string name="email">Email</string>
     <string name="sync_automatically">Sync automatically</string>
     <string name="sync_automatically_subtitle">When the app is opened or left, and shortly after a change.</string>
     <string name="sync_only_on_wifi">Only on Wi-Fi</string>
     <string name="sync_only_on_wifi_subtitle">On mobile data or a metered hotspot the notes are only committed. The cloud button still syncs.</string>
     <string name="repositories">Repositories</string>
     <string name="add_repository">Add a repository</string>
-    <!-- said under the name of the repository whose notes the app is showing -->
-    <string name="repository_shown">Shown</string>
     <string name="repository_settings">Settings of %1$s</string>
     <string name="repository_folder">Folder</string>
-    <string name="ssh_key">SSH key</string>
+    <string name="on_this_device">On this device</string>
+    <string name="copy_public_key">Copy the public key</string>
+    <string name="new_key">New SSH key</string>
+    <string name="new_key_subtitle">Replaces the key this repository syncs with</string>
     <string name="regenerate_key_confirmation">Replace this key with a new one? Every repository using it will need the new public key added at its remote before it can sync again.</string>
     <string name="close_repository">Close repository</string>
     <string name="close_repository_subtitle">The folder and its notes stay where they are</string>
-    <string name="close_repository_confirmation">Do you really want to close the repository?</string>
+    <string name="close_repository_confirmation">Close it? What is not synced yet stays in the folder.</string>
     <string name="version">Version</string>
-    <string name="show_logs">Show logs</string>
     <string name="reload_notes">Reload the notes</string>
     <string name="success_reload">The notes were read again</string>
     <string name="report_an_issue">Report an issue</string>
@@ -153,7 +153,6 @@
     <string name="hours_before_2">2 hours before</string>
     <string name="notifications_blocked">Notifications are blocked</string>
     <string name="notifications_allow">Allow them in the settings of the device</string>
-    <string name="error_invalid_link">Invalid link, can\'t open it</string>
     <string name="error_file_already_exist">There is already a file called %1$s</string>
     <string name="error_note_not_found">This note is no longer there</string>
     <string name="open_with_another_app">Open with</string>
@@ -231,6 +230,10 @@
     <string name="custom_ssh_keys">Use custom SSH keys</string>
     <string name="loading">Loading…</string>
     <string name="logs">Logs</string>
+    <string name="log_errors">Errors</string>
+    <string name="log_warnings">Warnings</string>
+    <string name="log_info">Info</string>
+    <string name="log_all">All</string>
     <string name="public_key">Public key</string>
     <string name="load_from_file">Load from file</string>
     <string name="private_key">Private key</string>
