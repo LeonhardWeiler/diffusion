@@ -12,3 +12,6 @@
 -dontwarn org.slf4j.**
 -dontwarn javax.naming.**
 -dontwarn java.lang.management.**
+
+# ML Kit finds its parts by name in the manifest; its own rule keeps the classes, not their constructors.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }

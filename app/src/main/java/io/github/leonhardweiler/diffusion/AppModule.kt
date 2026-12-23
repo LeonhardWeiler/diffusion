@@ -11,11 +11,13 @@ import io.github.leonhardweiler.diffusion.data.repo.SshKeyStore
 import io.github.leonhardweiler.diffusion.helper.NetworkMonitor
 import io.github.leonhardweiler.diffusion.helper.Shared
 import io.github.leonhardweiler.diffusion.helper.UiHelper
+import io.github.leonhardweiler.diffusion.manager.Recogniser
 import io.github.leonhardweiler.diffusion.manager.RepoEnvironment
 import io.github.leonhardweiler.diffusion.manager.RepoManager
 import io.github.leonhardweiler.diffusion.manager.RepoSession
 import io.github.leonhardweiler.diffusion.manager.Reminded
 import io.github.leonhardweiler.diffusion.manager.Reminders
+import io.github.leonhardweiler.diffusion.manager.SpeechReader
 
 class AppModule(val context: Context) {
     val uiHelper: UiHelper by lazy { UiHelper(context) }
@@ -51,6 +53,8 @@ class AppModule(val context: Context) {
     val reminded = MutableStateFlow<Reminded?>(null)
 
     val reminders: Reminders by lazy { Reminders(context, repoManager, appPreferences) }
+
+    val recogniser: Recogniser by lazy { Recogniser(repoManager, SpeechReader(context, networkMonitor)) }
 
     val activeRepo: RepoSession get() = repoManager.active.value
 }

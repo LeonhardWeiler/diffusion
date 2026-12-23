@@ -3,6 +3,7 @@ package io.github.leonhardweiler.diffusion.manager
 import android.util.Log
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
+import io.github.leonhardweiler.diffusion.data.index.Recognised
 import io.github.leonhardweiler.diffusion.data.index.Reminder
 import io.github.leonhardweiler.diffusion.data.index.holdingFiles
 import io.github.leonhardweiler.diffusion.data.platform.NodeFs
@@ -56,6 +57,8 @@ class RepoSession(
 
     val attachments: Attachments by lazy { Attachments(path, env) }
 
+    val recognised = MutableStateFlow<Recognised>(emptyMap())
+
     @Volatile
     var showsItsNotes: Boolean = false
 
@@ -85,6 +88,7 @@ class RepoSession(
     suspend fun close() {
         gitManager.closeRepo()
         noteIndex.clear()
+        recognised.value = emptyMap()
         showsItsNotes = false
     }
 

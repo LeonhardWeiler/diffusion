@@ -44,6 +44,7 @@ import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.data.index.tagsOf
 import io.github.leonhardweiler.diffusion.data.index.taskOf
 import io.github.leonhardweiler.diffusion.data.index.withFiles
+import io.github.leonhardweiler.diffusion.data.index.withRecognised
 import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.withTask
 import io.github.leonhardweiler.diffusion.data.index.withoutSign
@@ -483,13 +484,15 @@ class StreamViewModel : ViewModel() {
         _filters.value -= filter
     }
 
+    private val searched = combine(entries, repo.recognised, ::withRecognised)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val holdingWords = snapshotFlow { wordsIn(query.text) }
         .distinctUntilChanged()
         .flatMapLatest { words ->
             val known = HashMap<String, String?>()
 
-            entries.flatMapLatest { search(it, words, known, ::readWhole).map { found -> words to found } }
+            searched.flatMapLatest { search(it, words, known, ::readWhole).map { found -> words to found } }
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -497,7 +500,7 @@ class StreamViewModel : ViewModel() {
         combine(
             holdingWords,
             snapshotFlow { _filters.value to signIn(query.text)?.first },
-            entries.map { it to Links(it) },
+            searched.map { it to Links(it) },
             ::Triple,
         ).transformLatest { (holding, narrowing, all) ->
             val (words, found) = holding

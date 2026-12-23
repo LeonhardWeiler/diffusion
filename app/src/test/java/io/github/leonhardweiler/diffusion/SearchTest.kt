@@ -3,22 +3,28 @@ package io.github.leonhardweiler.diffusion
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.Filter
 import io.github.leonhardweiler.diffusion.data.index.Kind
+import io.github.leonhardweiler.diffusion.data.index.NoteHeader
 import io.github.leonhardweiler.diffusion.data.index.Sign
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.filtersFor
 import io.github.leonhardweiler.diffusion.data.index.holds
 import io.github.leonhardweiler.diffusion.data.index.nearest
+import io.github.leonhardweiler.diffusion.data.index.nextToRecognise
 import io.github.leonhardweiler.diffusion.data.index.passing
 import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.data.index.search
 import io.github.leonhardweiler.diffusion.data.index.signIn
+import io.github.leonhardweiler.diffusion.data.index.speechLanguage
 import io.github.leonhardweiler.diffusion.data.index.startingWith
+import io.github.leonhardweiler.diffusion.data.index.withRecognised
 import io.github.leonhardweiler.diffusion.data.index.wordsIn
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -46,6 +52,48 @@ class SearchTest {
         entry("e.m4a", title = "e.m4a", daysAgo = 30, isNote = false),
         entry("garten/f.md", "Rasen", daysAgo = 365),
     )
+
+    @Test
+    fun what_was_recognised_is_found_and_shown() = runTest {
+        val spoken = "Wir treffen uns am Bahnhof und " + "dann ".repeat(20) + "holen wir die Theaterkarten ab"
+        val media = listOf(
+            entry("a.md", "Siehe Foto", files = listOf(entry("a.jpg", isNote = false), entry("b.jpg", isNote = false))),
+            entry("schule/c.ogg", title = "c.ogg", isNote = false),
+        )
+        val recognised = withRecognised(media, mapOf("b.jpg" to (0L to "Summe\n12,40 Euro"), "schule/c.ogg" to (0L to spoken)))
+
+        suspend fun find(vararg words: String) = search(recognised, words.toList(), mutableMapOf()) { null }.last().entries
+
+        val photo = find("foto", "euro").single()
+        assertEquals(listOf(null, "…12,40 Euro"), photo.files.map { it.excerpt })
+        assertEquals("…" + "dann ".repeat(3) + "holen wir die Theaterkarten ab", find("theaterkarten").single().excerpt)
+        assertEquals(
+            listOf("Wir treffen"),
+            nearest(recognised, listOf("trefen")) { null }.entries.map { it.excerpt?.take(11) },
+        )
+    }
+
+    @Test
+    fun the_newest_file_that_is_not_known_is_recognised_next() {
+        fun file(path: String, changed: Long) = NoteHeader(path, changed)
+        val old = file("2025-01-01 10.00.00 a.jpg", 9)
+        val new = file("x/2026-01-01 10.00.00 b.ogg", 5)
+        val files = listOf(old, file("2026-02-02 10.00.00.md", 7), new)
+
+        assertEquals(new, nextToRecognise(files, emptyMap(), emptySet()))
+        assertEquals(old, nextToRecognise(files, mapOf(new.relativePath to (5L to "")), emptySet()))
+        assertEquals(new, nextToRecognise(files, mapOf(new.relativePath to (4L to "")), emptySet()))
+        assertEquals(null, nextToRecognise(files, mapOf(new.relativePath to (5L to "")), setOf(old.relativePath)))
+    }
+
+    @Test
+    fun speech_is_heard_in_the_closest_language() {
+        val austria = Locale.forLanguageTag("de-AT")
+
+        assertEquals("de-AT", speechLanguage(austria, listOf("en-US", "de-DE", "de-AT")))
+        assertEquals("de-DE", speechLanguage(austria, listOf("en-US", "de-DE")))
+        assertEquals(null, speechLanguage(austria, listOf("en-US")))
+    }
 
     private fun names(found: List<Entry>) =
         found.joinToString("") { it.relativePath.substringAfterLast('/').take(1) }

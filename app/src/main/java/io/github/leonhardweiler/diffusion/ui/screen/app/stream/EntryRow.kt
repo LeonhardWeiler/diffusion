@@ -101,6 +101,7 @@ import java.time.format.DateTimeFormatter
 
 private const val MESSAGE_LINES = 8
 private const val TITLED_LINES = 3
+private const val RECOGNISED_LINES = 2
 private val PHOTO_HEIGHT = 150.dp
 private const val DONE_ALPHA = 0.5f
 private const val GLOW_ALPHA = 0.3f
@@ -306,7 +307,7 @@ internal fun EntryRow(
                     }
                 }
 
-                val text = entry.excerpt ?: entry.text
+                val text = entry.excerpt?.takeIf { entry.isNote } ?: entry.text
                 if (text.isNotEmpty()) {
                     Text(
                         text = marked(text, words, if (entry.excerpt == null) message.refs else emptyList(), onGoTo),
@@ -324,6 +325,16 @@ internal fun EntryRow(
                         name = fileTitle(recording.fileName).takeUnless { isNamed(recording) },
                         player = player,
                         onOpen = { onFile(recording) },
+                    )
+                }
+
+                held.mapNotNull { it.excerpt }.forEach {
+                    Text(
+                        text = marked(it, words),
+                        maxLines = RECOGNISED_LINES,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 
