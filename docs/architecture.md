@@ -68,7 +68,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - A task is a front matter head with `task: open` or `task: done`, and `due: 2026-12-23` or `due: 2026-12-23 10:00`.
   A reply has `re: <file name>` in the same head. Only files that need a head have one.
   Lines the app does not know are kept, and such a head stays visible;
-  only a head it understands completely is hidden, also in the large editor.
+  only a head it understands completely is hidden, also in the card.
 - A reply names the file without its folder, so it survives a new tag. It is written with the message in one file,
   so an interruption never leaves half a link. If the other entry is gone, the line stays in the file and nothing is shown.
 - A link in the text is `[[file name|label]]`, also without the folder. The app only takes it for one with an extension and a label,
@@ -76,7 +76,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
   Without its entry a link is shown as plain text and stays in the file. Links count in both directions, also far down in a long note:
   that is why a note longer than what the stream shows is read whole once.
 - Dates and tags inside a link belong to the other entry and are ignored.
-- The stream shows and searches a text without the signs for headings and bold, a titled one also without blank lines. The card shows what is in the file.
+- The stream shows and searches a text without the signs for headings and bold, a titled one also without blank lines. The card shows all of it.
 - A date in the text is offered, never applied. The due date of an open task moves only when the date in the text itself changed,
   so a corrected typo does not overwrite a date picked by hand.
 - Ticking off or dating rewrites the one file like any edit, through `startWrite`.
@@ -182,13 +182,18 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - No save button: `TextVM` saves after a pause in typing, on leave, `ON_STOP` and `onCleared`.
 - The text lives in a `TextFieldState`; list continuation is an `InputTransformation`, so only typing
   triggers it. `MarkdownEditingTest` pins `markdownSmartEdit`. Change the test first.
-- Reading mode keeps `rememberMarkdownState` outside the read-only branch. A ticked checkbox
-  must not reach the parser.
+- There is no switch between reading and writing: Markdown is typed as it is and seen rendered as soon as the caret is in another line.
+  The large editor is the card on the whole screen, so what belongs to an entry is on top in both.
+- `Marked` says what a text looks like, `rememberMarkedText` shows it in the field. The file never changes for it.
+- The field copies the whole text for almost every sign that is replaced, on every key. In a text too heavy for that (`Marked.isHeavy`) the signs stay in and are only made invisible,
+  so its lists have no hanging indent and its tables are not lined up. It is cut into blocks, because Android reads all styles of a paragraph for each line it draws.
+- Selected lines keep their signs, because Compose copies what is seen, not what is in the state.
+- A line with its own indent or height is a paragraph of its own. The line breaks around it are replaced by U+200B, as they would be drawn as empty lines.
+- What is drawn (boxes, bullets, bars) lies on an em space in the text, so the caret and the wrapping need no exception.
+- A table wider than 40 letters is not lined up, as a line of the field cannot scroll sideways.
 - The column scrolls, not the field. `Modifier.caretIntoView` swallows all `bringIntoView`
   requests; `caretRectOf` computes the caret. The field is a `BasicTextField`.
   A field that scrolls itself types no faster: Compose draws every line either way.
-- Reading/writing mode is remembered per note (`AppPreferences.opensInReadingMode`).
-- Tables are laid out by `WideTable` in `MarkDown.kt`, not by the markdown library.
 
 ## Navigation & UI
 

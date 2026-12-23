@@ -56,7 +56,7 @@ Swipe an entry far to the right to make it a task, and again to make it a plain 
 
 A task with a date reminds you at 18:00 the day before, and with a time also 1 hour before. Tapping the notification goes to the task. **Settings → Reminders** changes or switches off both.
 
-Tapping an entry opens it for reading. Tap the text to change it, or the arrows for the large editor. A message you have not sent yet is still there when you come back.
+Tapping an entry opens it for reading. Tap the text to change it, or the arrows for the whole screen. A message you have not sent yet is still there when you come back.
 
 Hold an entry to select it, then tap others to add them. Merging puts them all into the oldest one, in the order they were written, and links to the others lead there. Selected entries can also be tagged, made tasks, copied, shared or deleted together. Swiping an entry far to the left deletes it. Nothing asks before it deletes: "Undo" stays above the message field until you change something else.
 
@@ -72,7 +72,7 @@ SSH keys are kept apart from the repositories, because two repositories on the s
 
 Notes are written directly to the repository as you type, so there is no save button.
 
-Markdown notes carry a button above them that switches between reading and writing. That choice is remembered for each note.
+Type Markdown as it is. It looks like it should as soon as you go to another line, and the line you are in shows its signs again. Boxes can be ticked and links opened without writing first.
 
 Nothing is committed until a sync is performed. A sync commits all changes, pulls from the remote, and pushes local commits in a single step. Commit messages are automatically generated from the affected notes, for example:
 

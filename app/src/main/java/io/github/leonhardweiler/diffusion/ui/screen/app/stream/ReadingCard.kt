@@ -2,6 +2,9 @@ package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.material.icons.rounded.CloseFullscreen
 import io.github.leonhardweiler.diffusion.helper.openUrlInBrowser
 import io.github.leonhardweiler.diffusion.data.index.WebLink
 import io.github.leonhardweiler.diffusion.data.index.Ref
@@ -72,7 +75,8 @@ internal fun ReadingCard(
     words: List<String>,
     onMoved: (relativePath: String) -> Unit,
     onClose: () -> Unit,
-    onExpand: () -> Unit,
+    isLarge: Boolean,
+    onLarge: (Boolean) -> Unit,
     onGoTo: (fileName: String) -> Unit,
     onFile: (Entry) -> Unit,
     onLinked: (fileName: String) -> Unit,
@@ -89,8 +93,7 @@ internal fun ReadingCard(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.scrim.copy(alpha = DIM))
             .pointerInput(Unit) { detectTapGestures { onClose() } }
-            .safeDrawingPadding()
-            .padding(8.dp),
+            .then(if (isLarge) Modifier else Modifier.safeDrawingPadding().padding(8.dp)),
         contentAlignment = Alignment.BottomCenter,
     ) {
         CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
@@ -103,9 +106,9 @@ internal fun ReadingCard(
 
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .then(if (isLarge) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                     .pointerInput(Unit) { detectTapGestures { } },
-                shape = RoundedCornerShape(20.dp),
+                shape = if (isLarge) RectangleShape else RoundedCornerShape(20.dp),
                 color = tagColor(tagOf(relativePath), TagTone.Card),
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
@@ -122,7 +125,7 @@ internal fun ReadingCard(
                     vm.taskChanged(relativePath, before = task, new)
                 }
 
-                Column {
+                Column(Modifier.safeDrawingPadding()) {
                     CardBar(
                         relativePath = relativePath,
                         message = message,
@@ -135,7 +138,8 @@ internal fun ReadingCard(
                             changer.open(listOf(relativePath), tagOf(relativePath))
                         },
                         onClose = onClose,
-                        onExpand = onExpand,
+                        isLarge = isLarge,
+                        onLarge = onLarge,
                         onLinked = { message?.let { onLinked(it.entry.fileName) } },
                     )
 
@@ -172,7 +176,14 @@ internal fun ReadingCard(
                         onPick = { setTask(task.copy(due = it)) },
                     )
 
-                    CardText(textVM, words, hasFocus = !isPickingDue && changer.edit == null, onGoTo, Modifier.weight(1f, fill = false))
+                    CardText(
+                        vm = textVM,
+                        words = words,
+                        isLarge = isLarge,
+                        hasFocus = !isPickingDue && changer.edit == null,
+                        onGoTo = onGoTo,
+                        modifier = Modifier.weight(1f, fill = isLarge),
+                    )
 
                     if (task == null) {
                         val due by remember(textVM, formats) {
@@ -187,7 +198,7 @@ internal fun ReadingCard(
                 }
             }
 
-            TagChanging(changer, vm, Modifier.fillMaxSize())
+            TagChanging(changer, vm, Modifier.fillMaxSize().safeDrawingPadding())
         }
     }
 }
@@ -202,7 +213,8 @@ private fun CardBar(
     onDue: () -> Unit,
     onTag: () -> Unit,
     onClose: () -> Unit,
-    onExpand: () -> Unit,
+    isLarge: Boolean,
+    onLarge: (Boolean) -> Unit,
     onLinked: () -> Unit,
 ) {
     Row(
@@ -224,10 +236,10 @@ private fun CardBar(
             )
         }
 
-        IconButton(onClick = onExpand) {
+        IconButton(onClick = { onLarge(!isLarge) }) {
             SimpleIcon(
-                imageVector = Icons.Rounded.OpenInFull,
-                contentDescription = stringResource(R.string.open_large_editor),
+                imageVector = if (isLarge) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+                contentDescription = stringResource(if (isLarge) R.string.close_large_editor else R.string.open_large_editor),
             )
         }
         IconButton(onClick = onClose) {
@@ -243,12 +255,16 @@ private fun CardBar(
 private fun CardText(
     vm: TextVM,
     words: List<String>,
+    isLarge: Boolean,
     hasFocus: Boolean,
     onGoTo: (fileName: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // null until the text was tapped: it is read first, with the keyboard already open
-    var caret by rememberSaveable { mutableStateOf<Int?>(null) }
+    // null until the text was tapped: it is read first, in the small card with the keyboard already open.
+    // Only a new text opens large, and it goes on being written.
+    var caret by rememberSaveable { mutableStateOf(if (isLarge) vm.content.text.length else null) }
+    val wantsFocus = hasFocus && (!isLarge || caret != null)
+    val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val context = LocalContext.current
 
@@ -256,8 +272,12 @@ private fun CardText(
         vm.saveNow()
     }
 
-    LaunchedEffect(hasFocus) {
-        if (hasFocus) focusRequester.requestFocus()
+    LaunchedEffect(isLarge) {
+        if (isLarge && caret == null) focusManager.clearFocus()
+    }
+
+    LaunchedEffect(wantsFocus) {
+        if (wantsFocus) focusRequester.requestFocus()
     }
 
     LaunchedEffect(vm) {
@@ -273,15 +293,13 @@ private fun CardText(
         fieldModifier = Modifier.focusRequester(focusRequester),
         words = words,
         hasCaret = caret != null,
-        onTap = { tapped ->
-            val link = tapped.takeIf { caret == null }
+        onLink = { link ->
             when (link) {
                 is Ref -> onGoTo(link.fileName)
                 is WebLink -> openUrlInBrowser(context, link.url)
-                null -> caret = vm.content.selection.end
             }
-            link != null
         },
+        onText = { caret = vm.content.selection.end },
     )
 
     if (caret != null) RefOffers(vm.content, vm.entries.collectAsState().value, vm.fileName)

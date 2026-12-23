@@ -8,6 +8,7 @@
 
     <string name="send">Send</string>
     <string name="open_large_editor">Open the large editor</string>
+    <string name="close_large_editor">Close the large editor</string>
     <string name="close">Close</string>
     <string name="add_photo">Add a photo</string>
 
@@ -208,8 +209,6 @@
     <string name="error_path_not_directory">The path is not a directory</string>
     <string name="error_path_not_empty">The folder is not empty</string>
 
-    <string name="edit_note">Edit the note</string>
-    <string name="view_note">View the note</string>
     <string name="url_explain_enter_url">Enter the Git clone URL</string>
     <string name="next">Next</string>
     <string name="ssh_keys_setup_title">In order to access this repository, this public key must be copied as a deploy key</string>

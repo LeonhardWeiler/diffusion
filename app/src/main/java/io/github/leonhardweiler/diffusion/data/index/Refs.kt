@@ -68,22 +68,6 @@ fun readable(text: CharSequence, refs: List<Ref> = refsIn(text)): Pair<String, L
     return shown.append(text, end, text.length).toString() to labels
 }
 
-/** Where [offset] of a text with these links is once they are [readable]. */
-fun List<Ref>.readableOffset(offset: Int): Int = offset - sumOf { ref ->
-    if (offset <= ref.range.first) 0
-    else minOf(offset, ref.range.last + 1) - ref.range.first - ref.label.length
-}
-
-/** For the Markdown parser. Of the same length as [text], so its offsets stay valid. `@1` is the second link. */
-fun markdownOf(text: String, isThere: (fileName: String) -> Boolean): String =
-    refsIn(text).foldIndexed(text) { i, shown, ref ->
-        val link =
-            if (isThere(ref.fileName)) "[${ref.label}](${"@$i".padEnd(ref.fileName.length + 1)})"
-            else ref.label
-
-        shown.replaceRange(ref.range, link.padEnd(ref.range.count(), '\u200B'))
-    }
-
 fun refTo(entry: Entry): String {
     val line = entry.firstLine.replace(noLabelCharacters, "").replace(tagSign, "").trim()
     val label =

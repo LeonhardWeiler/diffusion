@@ -3,9 +3,7 @@ package io.github.leonhardweiler.diffusion
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.dueIn
-import io.github.leonhardweiler.diffusion.data.index.markdownOf
 import io.github.leonhardweiler.diffusion.data.index.readable
-import io.github.leonhardweiler.diffusion.data.index.readableOffset
 import io.github.leonhardweiler.diffusion.data.index.refBeingTyped
 import io.github.leonhardweiler.diffusion.data.index.refOffers
 import io.github.leonhardweiler.diffusion.data.index.refTo
@@ -37,25 +35,6 @@ class RefsTest {
         listOf("[[ -f a|b ]]", "[[a]]", "[[a|]]", "[[a\n.md|b]]", "x[[a|b]]", "[[a.md| b]", "[[a]] b.md|c", "- [ ] a|b").forEach {
             assertEquals(it, readable(it).first)
         }
-    }
-
-    @Test
-    fun the_caret_stays_at_the_letter_it_is_at() {
-        val refs = refsIn(text)
-        val (shown) = readable(text)
-
-        assertEquals(0, refs.readableOffset(0))
-        assertEquals(4, refs.readableOffset(text.indexOf("[[")))
-        assertEquals(shown.indexOf(" and"), refs.readableOffset(text.indexOf(" and")))
-        assertEquals(shown.length, refs.readableOffset(text.length))
-    }
-
-    @Test
-    fun the_markdown_text_keeps_its_length() {
-        val shown = markdownOf(text) { it != "gone.md" }
-
-        assertEquals(text.length, shown.length)
-        assertEquals("see [Paint](@0) and the old one.", shown.replace("\u200B", "").replace(Regex(" +\\)"), ")"))
     }
 
     @Test
