@@ -3,8 +3,10 @@ package io.github.leonhardweiler.diffusion.ui.viewmodel
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
@@ -489,9 +491,12 @@ class StreamViewModel : ViewModel() {
     }
 
     /** Takes the place of the sign that is being typed. */
-    fun addFilter(filter: Filter) {
+    fun addFilter(filter: Filter) = query.edit { addFilter(filter, this) }
+
+    fun addFilter(filter: Filter, query: TextFieldBuffer) {
         _filters.value += filter
-        query.setTextAndPlaceCursorAtEnd(withoutSign(query.text))
+        query.replace(0, query.length, withoutSign(query.asCharSequence()))
+        query.placeCursorAtEnd()
     }
 
     fun removeFilter(filter: Filter) {

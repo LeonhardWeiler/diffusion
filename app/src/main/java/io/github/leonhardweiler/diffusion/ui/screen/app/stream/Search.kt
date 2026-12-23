@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Filter
 import io.github.leonhardweiler.diffusion.data.index.Sign
+import io.github.leonhardweiler.diffusion.data.index.named
 import io.github.leonhardweiler.diffusion.data.index.signIn
 import io.github.leonhardweiler.diffusion.data.index.startingWith
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
@@ -57,6 +59,10 @@ internal fun SearchTopBar(vm: StreamViewModel, formats: EntryFormats, onClose: (
     val filters by vm.filters
     val focusRequester = remember { FocusRequester() }
     var wasFocused by rememberSaveable { mutableStateOf(false) }
+
+    fun typedFilter(query: CharSequence) = signIn(query)?.let { (sign, typed) ->
+        vm.results.value?.takeIf { it.sign == sign }?.offered?.named(typed, formats::label)
+    }
 
     LaunchedEffect(Unit) {
         if (!wasFocused) focusRequester.requestFocus()
@@ -90,6 +96,17 @@ internal fun SearchTopBar(vm: StreamViewModel, formats: EntryFormats, onClose: (
                             removes
                         },
                     state = vm.query,
+                    inputTransformation = {
+                        if (length > originalText.length && asCharSequence().endsWith(' ')) {
+                            typedFilter(asCharSequence().dropLast(1))?.let {
+                                delete(length - 1, length)
+                                vm.addFilter(it, this)
+                            }
+                        }
+                    },
+                    onKeyboardAction = { performDefault ->
+                        typedFilter(vm.query.text)?.let(vm::addFilter) ?: performDefault()
+                    },
                     lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),

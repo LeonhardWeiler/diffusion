@@ -9,6 +9,7 @@ import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
 import io.github.leonhardweiler.diffusion.data.index.filtersFor
 import io.github.leonhardweiler.diffusion.data.index.holds
+import io.github.leonhardweiler.diffusion.data.index.named
 import io.github.leonhardweiler.diffusion.data.index.nearest
 import io.github.leonhardweiler.diffusion.data.index.nextToRecognise
 import io.github.leonhardweiler.diffusion.data.index.passing
@@ -163,6 +164,16 @@ class SearchTest {
         assertEquals(listOf(12, 11, 12), offered(Sign.Date, "22.").map { (it as Filter.On).day.monthValue })
         assertEquals(emptyList(), offered(Sign.Date, "22.1"))
         assertEquals(days.drop(1), offered(Sign.Date, "22.12", days.first()))
+    }
+
+    @Test
+    fun a_filter_is_named_by_its_whole_label_or_a_start_that_fits_no_other() {
+        val tags = listOf("schule", "schulweg", "garten", "gartenhaus").map(Filter::Tag)
+
+        listOf("g" to null, "" to null, "wald" to null, "Garten" to "garten", "gartenh" to "gartenhaus", "schulw" to "schulweg")
+            .forEach { (typed, name) ->
+                assertEquals(name?.let(Filter::Tag), tags.named(typed) { (it as Filter.Tag).name }, typed)
+            }
     }
 
     @Test

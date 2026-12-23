@@ -116,6 +116,14 @@ fun List<Filter>.startingWith(typed: String, labelOf: (Filter) -> String): List<
     }
 }
 
+/** The filter that is written out as [typed], or the only one that starts with it. */
+fun List<Filter>.named(typed: String, labelOf: (Filter) -> String): Filter? {
+    if (typed.isEmpty()) return null
+    val fitting = startingWith(typed, labelOf)
+
+    return fitting.singleOrNull() ?: fitting.find { labelOf(it).equals(typed, ignoreCase = true) }
+}
+
 /** Where [words] stand in [text]. */
 fun placesOf(words: List<String>, text: String): List<IntRange> = words.flatMap { word ->
     generateSequence(text.indexOf(word, ignoreCase = true)) { text.indexOf(word, it + word.length, ignoreCase = true) }
