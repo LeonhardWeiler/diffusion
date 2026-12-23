@@ -100,6 +100,7 @@
     <string name="last_7_days">Last 7 days</string>
     <string name="nothing_fits">Nothing fits</string>
     <string name="nothing_found">Nothing found</string>
+    <string name="nothing_exact">Nothing fits exactly, this comes closest</string>
 
     <string name="system_theme">System</string>
     <string name="light_theme">Light</string>

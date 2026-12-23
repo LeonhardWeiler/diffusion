@@ -65,7 +65,6 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -386,10 +385,7 @@ private fun marked(
     onGoTo: (fileName: String) -> Unit = {},
 ): AnnotatedString {
     val linkStyle = refStyle()
-    val style = SpanStyle(
-        background = MaterialTheme.colorScheme.primary,
-        color = MaterialTheme.colorScheme.onPrimary,
-    )
+    val style = hitStyle()
 
     return remember(text, words, refs, onGoTo, style, linkStyle) {
         buildAnnotatedString {

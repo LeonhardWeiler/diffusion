@@ -289,6 +289,8 @@ fun StreamScreen(
                     else -> streamState
                 }
 
+                if (isNarrowed && results?.isExact == false) NothingExact()
+
                 if (isNarrowed && results?.isDone == true && results.rows.isEmpty()) NothingFound(Modifier.weight(1f))
                 else EntryList(
                     vm = vm,
@@ -301,7 +303,7 @@ fun StreamScreen(
                     },
                     listState = listState,
                     formats = formats,
-                    words = words,
+                    words = results?.words.orEmpty(),
                     onEntryClick = { entry ->
                         picking = null
                         if (entry.isNote) opened = entry.relativePath
@@ -486,6 +488,7 @@ fun StreamScreen(
             ReadingCard(
                 relativePath = path,
                 vm = vm,
+                words = if (isSearching) vm.results.collectAsState().value?.words.orEmpty() else emptyList(),
                 onMoved = { opened = it },
                 onClose = { opened = null },
                 onExpand = {

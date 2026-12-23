@@ -23,9 +23,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -40,6 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextLayoutResult
 import io.github.leonhardweiler.diffusion.data.index.Ref
+import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.data.index.readable
 import io.github.leonhardweiler.diffusion.data.index.readableOffset
 import io.github.leonhardweiler.diffusion.data.index.refsIn
@@ -49,6 +52,7 @@ import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
 import kotlinx.coroutines.flow.filterNotNull
 
 /**
+ * Marks [words], and shows the first of them until it is scrolled.
  * Without [hasCaret] the field can have the focus, and so the keyboard, but takes no input.
  * [onTap] gets the link that was tapped, and returns whether the caret stays where it is.
  */
@@ -58,6 +62,7 @@ fun GenericTextField(
     scrollState: ScrollState,
     modifier: Modifier = Modifier,
     fieldModifier: Modifier = Modifier,
+    words: List<String> = emptyList(),
     hasCaret: Boolean = true,
     onTap: ((Ref?) -> Boolean)? = null,
 ) {
@@ -118,6 +123,18 @@ fun GenericTextField(
             caretScroller.keepCaretVisible(caretRect() ?: return@LaunchedEffect)
         }
 
+        var hitAt by rememberSaveable { mutableIntStateOf(0) }
+
+        LaunchedEffect(words, layout != null, scrollState.viewportSize) {
+            withFrameNanos { }
+            if (takesInput || scrollState.value != hitAt) return@LaunchedEffect
+            val text = layout?.layoutInput?.text ?: return@LaunchedEffect
+            val hit = placesOf(words, text.text).minOfOrNull { it.first } ?: return@LaunchedEffect
+
+            caretScroller.keepCaretVisible(caretRectOf(layout, hit, textStart.y) ?: return@LaunchedEffect)
+            hitAt = scrollState.value
+        }
+
         // a TextField that scrolls itself jumps to the first line when the keyboard opens
         Column(modifier = Modifier.verticalScroll(scrollState)) {
             BasicTextField(
@@ -142,7 +159,7 @@ fun GenericTextField(
                     .caretIntoView(),
                 state = vm.content,
                 inputTransformation = inputTransformation,
-                outputTransformation = rememberRefLabels(targets),
+                outputTransformation = rememberRefLabels(targets, words),
                 onTextLayout = { getResult -> layout = getResult() },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = LocalContentColor.current

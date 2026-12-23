@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.OFFER_CHARS
+import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.data.index.readable
 import io.github.leonhardweiler.diffusion.data.index.refBeingTyped
 import io.github.leonhardweiler.diffusion.data.index.refOffers
@@ -32,26 +33,35 @@ import kotlinx.coroutines.withContext
 internal fun refStyle() =
     SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
 
+@Composable
+internal fun hitStyle() = SpanStyle(
+    background = MaterialTheme.colorScheme.primary,
+    color = MaterialTheme.colorScheme.onPrimary,
+)
+
 /** The names of the files that a link in the file [own] can lead to. */
 @Composable
 internal fun rememberRefTargets(entries: List<Entry>, own: String?): Set<String> = remember(entries, own) {
     entries.mapNotNullTo(HashSet()) { entry -> entry.fileName.takeIf { it != own } }
 }
 
-/** Shows the links as their labels. */
+/** Shows the links as their labels, and marks [words]. */
 @Composable
-internal fun rememberRefLabels(targets: Set<String>): OutputTransformation {
+internal fun rememberRefLabels(targets: Set<String>, words: List<String> = emptyList()): OutputTransformation {
     val style = refStyle()
+    val hitStyle = hitStyle()
     // a new transformation would restart the keyboard
     val known by rememberUpdatedState(targets)
+    val marked by rememberUpdatedState(words)
 
-    return remember(style) {
+    return remember(style, hitStyle) {
         OutputTransformation {
             val refs = refsIn(asCharSequence())
             val labels = readable(asCharSequence(), refs).second
 
             refs.asReversed().forEach { replace(it.range.first, it.range.last + 1, it.label) }
             labels.filter { it.fileName in known }.forEach { addStyle(style, it.range.first, it.range.last + 1) }
+            placesOf(marked, asCharSequence().toString()).forEach { addStyle(hitStyle, it.first, it.last + 1) }
 
             // Android copies the whole text for every line it draws if the text is long and pure ASCII
             append("\u200B")
