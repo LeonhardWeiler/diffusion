@@ -35,5 +35,8 @@ class MyApp : Application() {
         appModule.appScope.launch {
             appModule.reminders.keepUpToDate()
         }
+        appModule.appScope.launch {
+            appModule.recogniser.keepUpToDate()
+        }
     }
 }

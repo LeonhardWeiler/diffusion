@@ -130,20 +130,35 @@ private const val EXCERPT_CHARS = 500
 /** About what a row shows of the text. */
 private val Entry.seenLines get() = if (title == null) 6 else 2
 
+private fun firstOf(words: List<String>, text: String): Int? =
+    words.map { text.indexOf(it, ignoreCase = true) }.filter { it >= 0 }.minOrNull()
+
 /** The part of [text] that shows the first of [words], or null if its start does. */
 private fun Entry.excerptOf(text: String, words: List<String>): String? {
-    val at = words.map { text.indexOf(it, ignoreCase = true) }.filter { it >= 0 }.minOrNull() ?: return null
+    val at = firstOf(words, text) ?: return null
     if (at < seenLines * CHARS_PER_LINE && text.take(at).count { it == '\n' } < seenLines) return null
 
+    return excerptAt(at, text)
+}
+
+private fun excerptAt(at: Int, text: String): String {
     val from = maxOf(at - CHARS_BEFORE, text.lastIndexOf('\n', at) + 1)
     val start = if (from == 0 || text[from - 1].isWhitespace()) from
     else text.indexOf(' ', from).takeIf { it in from..<at }?.plus(1) ?: from
 
-    return "…" + text.substring(start).take(EXCERPT_CHARS)
+    return (if (start == 0) "" else "…") + text.substring(start).take(EXCERPT_CHARS)
+}
+
+/** With [excerpt] of its text and the parts of what was recognised that show [words]. */
+private fun Entry.found(excerpt: String?, words: List<String>): Entry {
+    fun Entry.heard() = recognised?.let { text -> firstOf(words, text)?.let { excerptAt(it, text) } }
+
+    return copy(excerpt = excerpt ?: heard(), files = files.map { it.copy(excerpt = it.heard()) })
 }
 
 private fun Entry.searched(text: String): List<String> =
-    listOfNotNull(text, title, tag?.let { "#$it" }) + files.map { fileTitle(it.fileName) }
+    listOfNotNull(text, title, tag?.let { "#$it" }) + files.map { fileTitle(it.fileName) } +
+        (files + this).mapNotNull { it.recognised }
 
 internal fun Entry.holds(words: List<String>, text: String): Boolean {
     val texts = searched(text)
@@ -172,7 +187,7 @@ fun search(
 
     suspend fun show(isDone: Boolean) = emit(
         Found(
-            entries.filter { it.relativePath in excerpts }.map { it.copy(excerpt = excerpts[it.relativePath]) },
+            entries.filter { it.relativePath in excerpts }.map { it.found(excerpts[it.relativePath], words) },
             isDone,
         )
     )
@@ -256,7 +271,7 @@ suspend fun nearest(entries: List<Entry>, words: List<String>, readWhole: suspen
             if (spellings.size == most) {
                 val own = spellings.flatten()
                 written += own
-                found += entry.copy(excerpt = entry.excerptOf(text, own))
+                found += entry.found(entry.excerptOf(text, own), own)
             }
         }
     }

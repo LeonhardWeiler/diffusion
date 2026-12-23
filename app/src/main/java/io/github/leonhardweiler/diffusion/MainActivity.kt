@@ -156,9 +156,15 @@ class MainActivity : ComponentActivity() {
         remindedIn(intent)?.let { MyApp.appModule.reminded.value = it }
     }
 
+    override fun onStart() {
+        super.onStart()
+        MyApp.appModule.recogniser.resume()
+    }
+
     override fun onStop() {
         super.onStop()
         Log.d(TAG, "onStop")
+        MyApp.appModule.recogniser.pause()
 
         MyApp.appModule.appScope.launch {
             MyApp.appModule.repoManager.syncAllQuietly()

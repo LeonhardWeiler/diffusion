@@ -20,6 +20,7 @@ data class Written(val at: LocalDateTime, val exact: Boolean)
  * [isCut] if the file goes on behind [text], [excerpt] is shown instead of it, [refs] are the links in it.
  * [replyTo], [linksTo] and [fileNames] are file names, [linksTo] of all links in the file.
  * [files] are those of [fileNames] that are there, once [holdingFiles] has put them in.
+ * [recognised] is what is said in a recording or written in a photo.
  */
 data class Entry(
     val relativePath: String,
@@ -35,6 +36,7 @@ data class Entry(
     val linksTo: Set<String> = emptySet(),
     val fileNames: List<String> = emptyList(),
     val files: List<Entry> = emptyList(),
+    val recognised: String? = null,
 ) {
     /** Links name it, as it stays the same when a new tag moves the file. */
     val fileName: String get() = relativePath.substringAfterLast("/")

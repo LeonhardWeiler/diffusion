@@ -159,6 +159,9 @@ dependencies {
     // JGit logs through slf4j and says so loudly when nothing is bound
     implementation(libs.slf4j.simple)
 
+    // reads photos on the phone; the model comes with Play services, not with the app
+    implementation(libs.mlkit.text)
+
     // unit test
     testImplementation(kotlin("test"))
     testImplementation(kotlin("test-junit"))

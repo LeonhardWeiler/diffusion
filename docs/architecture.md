@@ -97,6 +97,14 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Whatever is shared into the app goes into the draft and is never sent by itself. Shared uris are read with the rights of the app,
   so only `content:` uris of other apps are taken; otherwise an app could have our private files copied into the repository.
 - The camera writes into `.git/diffusion-taking`. A photo in there is attached when the camera returns or, if the process ended, at the next start.
+- What photos and recordings say is found by the search, and only there is it shown. The phone recognises it by itself, nothing is sent away.
+  - It lies in `.git/diffusion-recognised`, not in the repository: every phone can find it out again, and it would be a file nobody wrote.
+    Interrupted halfway, the file is recognised again.
+  - Recordings go to Google's speech service by its name, never to the one set in the system, which may send them away.
+    Android has no other one that takes a file. It needs Android 13 and the microphone permission, although no microphone is used.
+  - That service fails when sound comes too fast, so a recording takes a quarter of its length, and only the first 10 minutes are heard.
+  - A new file is only started while the app is seen. One that was started is finished after leaving, else a long recording would start over each time.
+  - Photos are read by ML Kit with the model of the Play services, so no native code comes along. Its telemetry is removed in the manifest.
 - Photos are kept as they are, not made smaller. Previews are decoded in the size they are shown in and never written to the disk.
 - An attachment may have 100 MB. GitHub refuses larger files, and then no note could be pushed any more.
 - `MainActivity` is `singleTask`: 2 activities would write the same draft.
