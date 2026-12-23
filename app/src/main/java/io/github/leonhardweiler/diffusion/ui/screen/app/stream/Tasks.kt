@@ -28,8 +28,10 @@ import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,19 +50,34 @@ import io.github.leonhardweiler.diffusion.data.index.Due
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.overdue
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
 
+private const val FAILED_MS = 3_000L
+
 @Composable
 internal fun DoneBox(task: Task, onTask: (Task) -> Unit) {
     val done = stringResource(R.string.done)
 
+    // at once, and back if the file could not be written
+    var isTicked by remember(task) { mutableStateOf(task.isDone) }
+    LaunchedEffect(task, isTicked) {
+        if (isTicked != task.isDone) {
+            delay(FAILED_MS)
+            isTicked = task.isDone
+        }
+    }
+
     Checkbox(
         modifier = Modifier.semantics { contentDescription = done },
-        checked = task.isDone,
-        onCheckedChange = { onTask(task.copy(isDone = it)) },
+        checked = isTicked,
+        onCheckedChange = {
+            isTicked = it
+            onTask(task.copy(isDone = it))
+        },
     )
 }
 
@@ -185,7 +202,6 @@ private fun ToggleButton(
 ) {
     Row(
         modifier = Modifier
-            .padding(start = 12.dp, top = 8.dp, end = 12.dp)
             .clip(ButtonShape)
             .background(
                 if (isOn) MaterialTheme.colorScheme.secondaryContainer

@@ -268,8 +268,12 @@ class StreamViewModel : ViewModel() {
 
     private val _undo = mutableStateOf<Change?>(null)
 
-    /** The last change, until the next one. */
+    /** The last change, for a moment or until the next one. */
     val undo: State<Change?> get() = _undo
+
+    fun forgetUndo(change: Change) {
+        if (_undo.value === change) _undo.value = null
+    }
 
     fun undoLast() {
         val change = _undo.value ?: return

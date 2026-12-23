@@ -200,16 +200,16 @@ private fun NewTagField(onDone: (String) -> Unit) {
     )
 }
 
-/** Shown while a `#` is being typed. */
+/** What is typed after a `#` so far. */
 @Composable
-internal fun TagSuggestions(draft: TextFieldState, tags: List<String>) {
-    val typed by remember(draft) {
-        derivedStateOf {
-            tagBeingTyped(draft.text.substring(0, draft.selection.min)).takeIf { draft.selection.collapsed }
-        }
+internal fun rememberTypedTag(draft: TextFieldState): String? = remember(draft) {
+    derivedStateOf {
+        tagBeingTyped(draft.text.substring(0, draft.selection.min)).takeIf { draft.selection.collapsed }
     }
-    val word = typed ?: return
+}.value
 
+@Composable
+internal fun TagSuggestions(draft: TextFieldState, word: String, tags: List<String>) {
     val known = tags.filter { it.startsWith(word, ignoreCase = true) }
     val new = tagNamed(word, tags)?.takeIf { it !in tags }
 
@@ -217,12 +217,7 @@ internal fun TagSuggestions(draft: TextFieldState, tags: List<String>) {
         replace(selection.min - word.length - 1, selection.min, "#$tag ")
     }
 
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(known) { tag -> TagButton(tag, "#$tag", isSet = false) { insert(tag) } }
         if (new != null) item {
             TagButton(new, stringResource(R.string.new_tag_named, new), isSet = false) { insert(new) }

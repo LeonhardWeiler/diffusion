@@ -79,6 +79,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Ticking off or dating rewrites the one file like any edit, through `startWrite`.
 - `NoteIndex` holds the first 2000 bytes of every note, read newest first. They outlive the activity, so the stream is complete
   at once after a rotation; a saved scroll position only counts within the process, because a new one shows a part first.
+- What comes and goes above the input field (offers, undo, to-dos) lies on top of the list and never changes its height, so the list does not hop.
 - Search in the stream: `#` tag, `!` kind, `:` date. The same sign widens, different ones and words narrow.
   Only filters that still leave an entry are offered. A tag stays a word if it is typed without being picked.
   Words are looked up in those 2000 bytes first, then in the whole of longer notes, so hits can still arrive above.
@@ -111,7 +112,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Merging writes the texts into the oldest entry, points the links of all other entries at it and removes the rest last.
   Interrupted halfway, a text is there twice, never missing. The result is a task if one of them was open, with the earliest due date.
 - What the stream deletes goes to `.git/diffusion-bin` by rename and stays there until the next deletion or merge.
-  That is why the stream does not ask first. The undo itself is gone when the app restarts.
+  That is why the stream does not ask first. The undo is offered for 10 seconds.
 - Undoing a merge leaves a file alone that was changed in between, so nothing typed since is lost.
 - A tapped entry opens in a card to be read: the keyboard is open, but the field takes no input until the text is tapped.
   It keeps the focus for that; a read-only field would close the keyboard.

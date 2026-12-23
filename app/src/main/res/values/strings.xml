@@ -36,6 +36,7 @@
     <string name="tagged_with">Now in #%1$s</string>
     <string name="tag_removed">Tag removed</string>
     <string name="undo">Undo</string>
+    <string name="to_the_end">To the end</string>
 
     <string name="selected_count">Selected: %1$d</string>
     <string name="select">Select</string>
