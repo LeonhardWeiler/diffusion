@@ -342,9 +342,10 @@ fun StreamScreen(
                         vm = vm,
                         listState = listState,
                         formats = formats,
-                        isWriting = !isSearching,
+                        results = results,
+                        isSearching = isSearching,
                         isInTasks = isInTasks,
-                        hasTasks = !isSearching && place !is Place.LinkedTo,
+                        hasTasks = place !is Place.LinkedTo,
                         isCovered = opened != null,
                         onOnlyTasks = {
                             picking = null
@@ -407,10 +408,7 @@ fun StreamScreen(
                     return@Column
                 }
 
-                if (isSearching) {
-                    FilterOffers(vm, results, formats)
-                    return@Column
-                }
+                if (isSearching) return@Column
 
                 val repliesTo = vm.replyTo.value?.let { name ->
                     remember(allRows, name) { allRows.messageNamed(name) }?.entry

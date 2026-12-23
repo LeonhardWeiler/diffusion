@@ -32,8 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,7 +41,9 @@ import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Due
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.dueIn
+import io.github.leonhardweiler.diffusion.data.index.signIn
 import io.github.leonhardweiler.diffusion.ui.viewmodel.Change
+import io.github.leonhardweiler.diffusion.ui.viewmodel.Results
 import io.github.leonhardweiler.diffusion.ui.viewmodel.StreamViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -63,6 +63,7 @@ private sealed interface Offer {
     data class Refs(val entries: List<Entry>) : Offer
     data class Date(val due: Due) : Offer
     data class Undo(val change: Change) : Offer
+    data object Filters : Offer
     data object Tasks : Offer
 }
 
@@ -72,7 +73,8 @@ internal fun OfferStrip(
     vm: StreamViewModel,
     listState: LazyListState,
     formats: EntryFormats,
-    isWriting: Boolean,
+    results: Results?,
+    isSearching: Boolean,
     isInTasks: Boolean,
     hasTasks: Boolean,
     isCovered: Boolean,
@@ -82,12 +84,15 @@ internal fun OfferStrip(
     val word = rememberTypedTag(vm.draft)
     val refs = rememberRefOffers(vm.draft, vm.entries.collectAsState().value, own = null)
     val due by remember(vm, formats) { derivedStateOf { dueIn(vm.draft.text, formats.now) } }
+    val isTypingSign by remember(vm) { derivedStateOf { signIn(vm.query.text) != null } }
     val undo = vm.undo.value
 
     val offer = when {
-        isWriting && word != null -> Offer.Tags(word)
-        isWriting && refs.isNotEmpty() -> Offer.Refs(refs)
-        isWriting && !isInTasks && due != null -> due?.let { Offer.Date(it) }
+        isSearching && undo != null && !isTypingSign -> Offer.Undo(undo)
+        isSearching -> Offer.Filters
+        word != null -> Offer.Tags(word)
+        refs.isNotEmpty() -> Offer.Refs(refs)
+        !isInTasks && due != null -> due?.let { Offer.Date(it) }
         undo != null -> Offer.Undo(undo)
         hasTasks -> Offer.Tasks
         else -> null
@@ -103,7 +108,7 @@ internal fun OfferStrip(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to MaterialTheme.colorScheme.background))
+            .background(MaterialTheme.colorScheme.background)
             .heightIn(min = STRIP_HEIGHT)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.Bottom,
@@ -123,6 +128,7 @@ internal fun OfferStrip(
                     is Offer.Refs -> RefButtons(vm.draft, shown.entries)
                     is Offer.Date -> DueOffer(shown.due, formats, vm.isTask.value) { vm.isTask.value = it }
                     is Offer.Undo -> UndoButton(shown.change, onClick = vm::undoLast)
+                    Offer.Filters -> FilterOffers(vm, results, formats)
                     Offer.Tasks -> OpenTasksButton(vm.openTasks.collectAsState().value, isInTasks, onOnlyTasks)
                     null -> {}
                 }
