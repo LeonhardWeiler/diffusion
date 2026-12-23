@@ -50,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -96,6 +95,8 @@ import io.github.leonhardweiler.diffusion.helper.timeFormatOf
 import io.github.leonhardweiler.diffusion.manager.Player
 import io.github.leonhardweiler.diffusion.manager.VOICE
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
+import io.github.leonhardweiler.diffusion.ui.theme.TagTone
+import io.github.leonhardweiler.diffusion.ui.theme.tagColor
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -242,12 +243,13 @@ internal fun EntryRow(
     fun toggleTask() = onTask(if (entry.task != null) null else taskFrom(entry, formats.now))
 
     Swipeable(
-        toStart = listOf(Swipe(Icons.Rounded.Tag, onTag), Swipe(Icons.Rounded.Delete, onDelete)),
+        toStart = listOf(Swipe(Icons.Rounded.Tag, onTag), Swipe(Icons.Rounded.Delete, onDelete, isGone = true)),
         toEnd = listOfNotNull(
             Swipe(Icons.AutoMirrored.Rounded.Reply, onReply),
             Swipe(if (entry.task == null) Icons.Rounded.TaskAlt else Icons.Rounded.RemoveDone, ::toggleTask)
                 .takeIf { entry.isNote },
         ),
+        color = tagColor(entry.tag, TagTone.Swipe),
         modifier = Modifier
             .padding(bottom = 8.dp)
             .semantics {
@@ -265,7 +267,7 @@ internal fun EntryRow(
             modifier = swiped
                 .fillMaxWidth()
                 .clip(EntryShape)
-                .background(entryColor(entry.tag))
+                .background(tagColor(entry.tag, TagTone.Card))
                 .drawWithContent {
                     drawContent()
                     glow().let { if (it > 0f) drawRect(glowColor, alpha = it * GLOW_ALPHA) }
@@ -588,21 +590,4 @@ internal fun EntryMeta(
             )
         }
     }
-}
-
-@Composable
-internal fun entryColor(tag: String?): Color =
-    if (tag == null) MaterialTheme.colorScheme.surfaceContainerHigh
-    else hue(tag, dark = 0.15f, light = 0.92f)
-
-@Composable
-internal fun hue(tag: String, dark: Float, light: Float): Color {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-
-    // neighbouring hashes get hues that are far apart
-    return Color.hsl(
-        hue = (tag.hashCode() * 137).mod(360).toFloat(),
-        saturation = 0.35f,
-        lightness = if (isDark) dark else light,
-    )
 }

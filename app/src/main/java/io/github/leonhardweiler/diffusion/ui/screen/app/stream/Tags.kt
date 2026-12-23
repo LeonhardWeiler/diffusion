@@ -46,6 +46,8 @@ import io.github.leonhardweiler.diffusion.data.index.tagBeingTyped
 import io.github.leonhardweiler.diffusion.data.index.tagNamed
 import io.github.leonhardweiler.diffusion.ui.component.GetStringDialog
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
+import io.github.leonhardweiler.diffusion.ui.theme.TagTone
+import io.github.leonhardweiler.diffusion.ui.theme.tagColor
 
 private val ChipShape = RoundedCornerShape(6.dp)
 internal val ButtonShape = RoundedCornerShape(12.dp)
@@ -53,15 +55,11 @@ internal val ButtonShape = RoundedCornerShape(12.dp)
 /** Without a [tag] it is the button to set one. */
 @Composable
 internal fun TagChip(tag: String?, onClick: (() -> Unit)? = null) {
-    val background =
-        if (tag == null) MaterialTheme.colorScheme.surfaceContainerHighest
-        else hue(tag, dark = 0.27f, light = 0.82f)
-
     Chip(
         text = tag?.let { "#$it" } ?: stringResource(R.string.tag),
-        background = background,
+        background = tagColor(tag, TagTone.Chip),
         color = if (tag == null) MaterialTheme.colorScheme.onSurfaceVariant
-        else hue(tag, dark = 0.88f, light = 0.22f),
+        else tagColor(tag, TagTone.Text),
         clickLabel = stringResource(R.string.change_tag),
         onClick = onClick,
     )
@@ -89,17 +87,12 @@ internal fun Chip(text: String, background: Color, color: Color, clickLabel: Str
 /** In the colour of [tag], if it stands for one. */
 @Composable
 internal fun TagButton(tag: String?, label: String, isSet: Boolean, onClick: () -> Unit) {
-    val color =
-        if (tag == null) MaterialTheme.colorScheme.onSurface
-        else hue(tag, dark = 0.88f, light = 0.22f)
+    val color = tagColor(tag, TagTone.Text)
 
     Row(
         modifier = Modifier
             .clip(ButtonShape)
-            .background(
-                if (tag == null) MaterialTheme.colorScheme.surfaceContainerHighest
-                else hue(tag, dark = 0.27f, light = 0.82f)
-            )
+            .background(tagColor(tag, TagTone.Chip))
             .clickable(onClick = onClick)
             .heightIn(min = 40.dp)
             .padding(horizontal = 12.dp),
