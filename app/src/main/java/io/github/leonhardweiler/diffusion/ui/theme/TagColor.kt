@@ -1,5 +1,7 @@
 package io.github.leonhardweiler.diffusion.ui.theme
 
+import io.github.leonhardweiler.diffusion.data.repo.freeHue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -20,15 +22,21 @@ enum class TagTone(
     Text(0.87f to 0.1f, 0.38f to 0.1f, { MaterialTheme.colorScheme.onSurface }),
     Swipe(0.5f to 0.13f, 0.58f to 0.14f, { MaterialTheme.colorScheme.secondaryContainer });
 
-    internal fun of(tag: String, isDark: Boolean): Color {
+    internal fun of(hue: Int, isDark: Boolean): Color {
         val (lightness, chroma) = if (isDark) dark else light
-        val hue = tag.hashCode().mod(360) * PI / 180
+        val angle = hue * PI / 180
 
-        return Color(lightness, (chroma * cos(hue)).toFloat(), (chroma * sin(hue)).toFloat(), 1f, ColorSpaces.Oklab)
+        return Color(lightness, (chroma * cos(angle)).toFloat(), (chroma * sin(angle)).toFloat(), 1f, ColorSpaces.Oklab)
             .convert(ColorSpaces.Srgb)
     }
 }
 
 @Composable
 fun tagColor(tag: String?, tone: TagTone): Color =
-    if (tag == null) tone.untagged() else tone.of(tag, isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    if (tag == null) tone.untagged() else LocalTagHues.current.let { hueColor(it[tag] ?: freeHue(it.values), tone) }
+
+@Composable
+fun hueColor(hue: Int, tone: TagTone): Color =
+    tone.of(hue, isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f)
+
+val LocalTagHues = compositionLocalOf { emptyMap<String, Int>() }

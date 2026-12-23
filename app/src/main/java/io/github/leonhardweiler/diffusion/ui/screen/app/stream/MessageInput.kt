@@ -1,6 +1,5 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -51,7 +50,7 @@ internal fun MessageInput(
     draft: TextFieldState,
     entries: List<Entry>,
     attached: List<Attached>,
-    @StringRes placeholder: Int,
+    placeholder: String,
     wantsFocus: Boolean,
     onFocus: () -> Unit,
     onSend: () -> Unit,
@@ -118,7 +117,7 @@ internal fun MessageInput(
                 Box {
                     if (draft.text.isEmpty()) {
                         Text(
-                            text = stringResource(placeholder),
+                            text = placeholder,
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

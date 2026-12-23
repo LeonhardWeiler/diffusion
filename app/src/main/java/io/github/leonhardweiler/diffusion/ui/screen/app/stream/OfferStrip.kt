@@ -1,5 +1,6 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import io.github.leonhardweiler.diffusion.ui.viewmodel.Stream
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -70,6 +71,7 @@ internal fun OfferStrip(
     formats: EntryFormats,
     results: Results?,
     isSearching: Boolean,
+    stream: Stream,
     shown: Shown,
     isInLinked: Boolean,
     onShow: (Shown) -> Unit,
@@ -111,7 +113,7 @@ internal fun OfferStrip(
                     is Offer.Refs -> RefButtons(vm.draft, offered.entries)
                     is Offer.Date -> DueOffer(offered.due, formats, vm.isTask.value) { vm.isTask.value = it }
                     Offer.Filters -> FilterOffers(vm, results, formats)
-                    Offer.Shown -> ShownButtons(vm, shown, onShow)
+                    Offer.Shown -> ShownButtons(stream, shown, onShow)
                     null -> {}
                 }
             }
@@ -122,13 +124,12 @@ internal fun OfferStrip(
 }
 
 @Composable
-private fun ShownButtons(vm: StreamViewModel, shown: Shown, onShow: (Shown) -> Unit) {
-    val longNotes = vm.longNotes.collectAsState().value
-    val count = remember(longNotes) { longNotes.count { it is StreamRow.Message } }
+private fun ShownButtons(stream: Stream, shown: Shown, onShow: (Shown) -> Unit) {
+    val count = remember(stream) { stream.longNotes.count { it is StreamRow.Message } }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f, fill = false)) {
-            OpenTasksButton(vm.openTasks.collectAsState().value, isOn = shown == Shown.Tasks) {
+            OpenTasksButton(stream.openTasks, isOn = shown == Shown.Tasks) {
                 onShow(if (it) Shown.Tasks else Shown.All)
             }
         }

@@ -19,6 +19,7 @@
     <string name="pause">Pause</string>
     <string name="from_the_gallery">From the gallery</string>
     <string name="write_something">Write something</string>
+    <string name="write_in_tag">Write in #%1$s</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
     <string name="tomorrow">Tomorrow</string>
@@ -28,8 +29,15 @@
     <string name="remove">Remove</string>
     <string name="new_tag">New tag</string>
     <string name="new_tag_named">New: #%1$s</string>
-    <string name="rename_tag">Rename #%1$s</string>
-    <string name="new_name_of_tag">New name, or a tag to merge with</string>
+    <string name="no_tag">No tag</string>
+    <string name="edit_tag">Edit the tag</string>
+    <string name="tag_name">Name of the tag</string>
+    <string name="colour">Colour %1$d</string>
+    <string name="merge_into">Merge into #%1$s</string>
+    <string name="merge_with">Merge into another tag</string>
+    <string name="remove_tag">Remove the tag</string>
+    <string name="remove_tag_about">The notes stay</string>
+    <string name="remove_tag_question">Take #%1$s off all notes?</string>
     <string name="tagged_with">Now in #%1$s</string>
     <string name="tag_removed">Tag removed</string>
     <string name="undo">Undo</string>

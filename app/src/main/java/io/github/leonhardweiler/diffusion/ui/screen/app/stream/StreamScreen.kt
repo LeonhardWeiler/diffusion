@@ -87,12 +87,6 @@ import java.io.Serializable
 import kotlin.random.Random
 
 /** What is being picked for an entry. */
-internal data class Picking(val relativePath: String, val what: Picker) : Serializable
-
-internal enum class Picker { Tag, Due }
-
-private val TagOfSelection = Picking("", Picker.Tag)
-
 /** Where a tap on a link led to. */
 private sealed interface Place : Serializable {
     val fileName: String
@@ -123,12 +117,12 @@ fun StreamScreen(
     onSettingsClick: () -> Unit,
     onEditClick: (relativePath: String) -> Unit,
 ) {
-    val vm = viewModel<StreamViewModel>().let { rememberSaveable(it, saver = it.searchSaver) { it } }
+    val vm = viewModel<StreamViewModel>().let { rememberSaveable(it, saver = it.saver) { it } }
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
 
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    var picking by rememberSaveable { mutableStateOf<Picking?>(null) }
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
     var chosen by rememberSaveable { mutableStateOf(Shown.All) }
 
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
@@ -174,13 +168,23 @@ fun StreamScreen(
         vm.startDelete(gone.map { it.relativePath })
     }
 
-    BackHandler(enabled = selection.isNotEmpty() || chosen != Shown.All || isSearching || picking != null || place != null) {
+    val changer = remember(vm) {
+        TagChanger(vm) { moves ->
+            leaveSelection()
+            vm.startRetag(moves)
+        }
+    }
+
+    val stream by vm.stream.collectAsState()
+
+    BackHandler(enabled = selection.isNotEmpty() || chosen != Shown.All || stream.tag != null || isSearching || picking != null || place != null) {
         when {
             picking != null -> picking = null
             selection.isNotEmpty() -> leaveSelection()
             place != null -> leavePlace()
             isSearching -> vm.closeSearch()
-            else -> chosen = Shown.All
+            chosen != Shown.All -> chosen = Shown.All
+            else -> vm.chosenTag.value = null
         }
     }
 
@@ -194,6 +198,7 @@ fun StreamScreen(
 
         opened = null
         chosen = Shown.All
+        vm.chosenTag.value = null
         places = emptyList()
         leaveSelection()
         vm.closeSearch()
@@ -267,10 +272,22 @@ fun StreamScreen(
                     .consumeWindowInsets(padding)
                     .imePadding()
             ) {
-                val streamState = rememberSaveable(saver = PositionSaver) { LazyListState() }
-                val tasksState = rememberSaveable(saver = PositionSaver) { LazyListState() }
-                val longNotesState = rememberSaveable(saver = PositionSaver) { LazyListState() }
-                val openTasks by vm.openTasks.collectAsState()
+                if (place == null && !isSearching) TagBar(
+                    tags = vm.tags.collectAsState().value,
+                    chosen = stream.tag,
+                    onChoose = {
+                        leaveSelection()
+                        vm.chosenTag.value = it
+                        changer.wheel = null
+                    },
+                    onEdit = { changer.edit = TagEdit(it) },
+                )
+
+                val allState = rememberSaveable(saver = PositionSaver) { LazyListState() }
+                val tagState = rememberSaveable(stream.tag, saver = PositionSaver) { LazyListState() }
+                val streamState = if (stream.tag == null) allState else tagState
+                val tasksState = rememberSaveable(stream.tag, saver = PositionSaver) { LazyListState() }
+                val longNotesState = rememberSaveable(stream.tag, saver = PositionSaver) { LazyListState() }
                 val allRows by vm.rows.collectAsState()
                 val linkedRows = remember(allRows, place) {
                     if (place is Place.LinkedTo) allRows.linkedTo(place.fileName) else emptyList()
@@ -301,9 +318,9 @@ fun StreamScreen(
                     place != null -> allRows
                     isNarrowed -> results?.rows.orEmpty()
                     else -> when (chosen) {
-                        Shown.All -> allRows
-                        Shown.Tasks -> openTasks
-                        Shown.LongNotes -> vm.longNotes.collectAsState().value
+                        Shown.All -> stream.rows
+                        Shown.Tasks -> stream.openTasks
+                        Shown.LongNotes -> stream.longNotes
                     }
                 }
 
@@ -333,6 +350,7 @@ fun StreamScreen(
                             val path = entry.relativePath
                             selected = if (path in selected) selected - path else selected + path
                         },
+                        changer = changer,
                         onDelete = { delete(listOf(it)) },
                         onReply = { entry ->
                             picking = null
@@ -368,6 +386,7 @@ fun StreamScreen(
                         formats = formats,
                         results = results,
                         isSearching = isSearching,
+                        stream = stream,
                         shown = shown,
                         isInLinked = place is Place.LinkedTo,
                         onShow = {
@@ -377,24 +396,11 @@ fun StreamScreen(
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
+
+                    if (opened == null) TagChanging(changer, vm, Modifier.matchParentSize())
                 }
 
                 if (selection.isNotEmpty()) {
-                    if (picking == TagOfSelection) {
-                        fun move(moves: Map<String, String>) {
-                            leaveSelection()
-                            vm.startRetag(moves)
-                        }
-
-                        TagPicker(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            current = selection.map { it.tag }.distinct().singleOrNull(),
-                            tags = vm.tags.collectAsState().value,
-                            onPick = { tag -> move(vm.retagging(selection.map { it.relativePath }, tag)) },
-                            onRename = { tag, newTag -> move(vm.renaming(tag, newTag)) },
-                        )
-                    }
-
                     SelectionBar(
                         entries = selection,
                         onMerge = {
@@ -405,7 +411,9 @@ fun StreamScreen(
                                 show(Place.At(fileName))
                             }
                         },
-                        onTag = { picking = if (picking == null) TagOfSelection else null },
+                        onTag = {
+                            changer.open(selection.map { it.relativePath }, selection.map { it.tag }.distinct().singleOrNull())
+                        },
                         onTask = {
                             vm.startToggleTasks(selection)
                             leaveSelection()
@@ -467,6 +475,7 @@ fun StreamScreen(
                 }
 
                 val linkedTo = (place as? Place.LinkedTo)?.fileName
+                val tag = stream.tag.takeIf { place == null }
 
                 MessageInput(
                     draft = vm.draft,
@@ -488,12 +497,11 @@ fun StreamScreen(
                     onRecord = { microphone.launch(Manifest.permission.RECORD_AUDIO) },
                     onStopRecording = vm.recorder::startStop,
                     placeholder = when {
-                        linkedTo != null -> R.string.write_to_it
-                        else -> when (shown) {
-                            Shown.All -> R.string.write_something
-                            Shown.Tasks -> R.string.new_task
-                            Shown.LongNotes -> R.string.new_long_note
-                        }
+                        linkedTo != null -> stringResource(R.string.write_to_it)
+                        shown == Shown.Tasks -> stringResource(R.string.new_task)
+                        shown == Shown.LongNotes -> stringResource(R.string.new_long_note)
+                        tag != null -> stringResource(R.string.write_in_tag, tag)
+                        else -> stringResource(R.string.write_something)
                     },
                     wantsFocus = wantsFocus,
                     onFocus = {
@@ -501,15 +509,15 @@ fun StreamScreen(
                         wantsFocus = false
                     },
                     onSend = {
-                        vm.send(shown, linkedTo)
+                        vm.send(shown, tag, linkedTo)
                         if (place is Place.At) {
                             places = emptyList()
                             vm.closeSearch()
                             chosen = Shown.All
                         }
-                        scope.launch { (if (place is Place.At) streamState else listState).scrollToItem(0) }
+                        scope.launch { (if (place is Place.At) allState else listState).scrollToItem(0) }
                     },
-                    onExpand = { vm.send(shown, linkedTo, onSent = onEditClick) },
+                    onExpand = { vm.send(shown, tag, linkedTo, onSent = onEditClick) },
                 )
             }
         }
@@ -571,9 +579,9 @@ private fun AskForNotifications(vm: StreamViewModel) {
     LaunchedEffect(vm) {
         if (!MyApp.appModule.reminders.wantToAsk()) return@LaunchedEffect
 
-        vm.openTasks.first { tasks ->
+        vm.stream.first { stream ->
             val now = LocalDateTime.now()
-            tasks.any { it.entry.task?.due?.isOver(now) == false }
+            stream.openTasks.any { it.entry.task?.due?.isOver(now) == false }
         }
         MyApp.appModule.appPreferences.askedForNotifications.update(true)
         @SuppressLint("InlinedApi")
@@ -639,11 +647,12 @@ private fun EntryList(
     hasTime: Boolean,
     words: List<String>,
     onEntryClick: (Entry) -> Unit,
-    picking: Picking?,
-    onPicking: (Picking?) -> Unit,
+    picking: String?,
+    onPicking: (relativePath: String?) -> Unit,
     selected: Set<String>,
     isSelecting: Boolean,
     onSelect: (Entry) -> Unit,
+    changer: TagChanger,
     onDelete: (Entry) -> Unit,
     onReply: (Entry) -> Unit,
     onGoTo: (fileName: String) -> Unit,
@@ -686,6 +695,15 @@ private fun EntryList(
                 is StreamRow.Message -> Column(moving) {
                     val path = row.entry.relativePath
 
+                    fun chooseTag(isHeld: Boolean) {
+                        onPicking(null)
+                        val layout = listState.layoutInfo
+                        val centerY = layout.visibleItemsInfo.find { it.key == path }?.let {
+                            layout.viewportSize.height - layout.beforeContentPadding - it.offset - it.size / 2f
+                        }
+                        changer.open(listOf(path), row.entry.tag, centerY, isHeld)
+                    }
+
                     Box {
                         Box(if (isSelecting) Modifier.clearAndSetSemantics { } else Modifier) {
                             EntryRow(
@@ -696,9 +714,10 @@ private fun EntryList(
                                 onClick = { onEntryClick(row.entry) },
                                 onSelect = { onSelect(row.entry) },
                                 onReply = { onReply(row.entry) },
-                                onTag = { onPicking(Picking(path, Picker.Tag)) },
+                                onTag = { if (!changer.release()) chooseTag(isHeld = false) },
+                                tagPull = Pull(onStart = { chooseTag(isHeld = true) }, changer::pull, onLeave = { changer.wheel = null }),
                                 onDelete = { onDelete(row.entry) },
-                                onDue = { onPicking(Picking(path, Picker.Due)) },
+                                onDue = { onPicking(path) },
                                 onTask = { task ->
                                     onPicking(null)
                                     vm.startTask(path, row.entry.task, task)
@@ -719,32 +738,15 @@ private fun EntryList(
                         )
                     }
 
-                    when (picking) {
-                        Picking(path, Picker.Tag) -> {
-                            fun move(moves: Map<String, String>) {
+                    if (picking == path) row.entry.task?.let { task ->
+                        DuePicker(
+                            modifier = Modifier.padding(bottom = 16.dp),
+                            due = task.due,
+                            onPick = { due ->
                                 onPicking(null)
-                                vm.startRetag(moves)
-                            }
-
-                            TagPicker(
-                                modifier = Modifier.padding(bottom = 16.dp),
-                                current = row.entry.tag,
-                                tags = vm.tags.collectAsState().value,
-                                onPick = { move(vm.retagging(listOf(path), it)) },
-                                onRename = { tag, newTag -> move(vm.renaming(tag, newTag)) },
-                            )
-                        }
-
-                        Picking(path, Picker.Due) -> row.entry.task?.let { task ->
-                            DuePicker(
-                                modifier = Modifier.padding(bottom = 16.dp),
-                                due = task.due,
-                                onPick = { due ->
-                                    onPicking(null)
-                                    vm.startTask(path, task, task.copy(due = due))
-                                },
-                            )
-                        }
+                                vm.startTask(path, task, task.copy(due = due))
+                            },
+                        )
                     }
                 }
                 is StreamRow.Day -> DayHeading(row.day, formats, moving)

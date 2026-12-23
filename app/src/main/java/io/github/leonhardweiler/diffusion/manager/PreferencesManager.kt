@@ -67,7 +67,7 @@ abstract class Preference<T>(
 
     internal fun valueIn(preferences: Preferences): T = with(preferences) { read() }
 
-    private val flow = dataStore.data.map { with(it) { read() } ?: default }.distinctUntilChanged()
+    val flow = dataStore.data.map { with(it) { read() } ?: default }.distinctUntilChanged()
 
     suspend fun get() = flow.first()
     fun getBlocking() = runBlocking { get() }

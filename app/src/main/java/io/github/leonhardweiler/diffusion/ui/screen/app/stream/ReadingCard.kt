@@ -1,5 +1,6 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import io.github.leonhardweiler.diffusion.helper.openUrlInBrowser
 import io.github.leonhardweiler.diffusion.data.index.WebLink
@@ -76,12 +77,12 @@ internal fun ReadingCard(
     onFile: (Entry) -> Unit,
     onLinked: (fileName: String) -> Unit,
 ) {
-    var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
+    var isPickingDue by rememberSaveable { mutableStateOf(false) }
 
     // a new tag moves the file, and the text stays open
     val openedAt = remember { relativePath }
 
-    BackHandler { if (picker != null) picker = null else onClose() }
+    BackHandler { if (isPickingDue) isPickingDue = false else onClose() }
 
     Box(
         modifier = Modifier
@@ -95,6 +96,10 @@ internal fun ReadingCard(
         CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
             val textVM = textViewModel(openedAt, onMissing = onClose)
                 ?: return@CompositionLocalProvider
+            val moved by rememberUpdatedState(onMoved)
+            val changer = remember(textVM) {
+                TagChanger(vm) { moves -> textVM.moveWith({ vm.retag(moves) }) { moved(it) } }
+            }
 
             Surface(
                 modifier = Modifier
@@ -112,7 +117,7 @@ internal fun ReadingCard(
                 }
 
                 fun setTask(new: Task?) {
-                    picker = null
+                    isPickingDue = false
                     textVM.setTask(new)
                     vm.taskChanged(relativePath, before = task, new)
                 }
@@ -124,7 +129,11 @@ internal fun ReadingCard(
                         formats = formats,
                         task = task,
                         onTask = ::setTask,
-                        onPicker = { new -> picker = new.takeIf { it != picker } },
+                        onDue = { isPickingDue = !isPickingDue },
+                        onTag = {
+                            isPickingDue = false
+                            changer.open(listOf(relativePath), tagOf(relativePath))
+                        },
                         onClose = onClose,
                         onExpand = onExpand,
                         onLinked = { message?.let { onLinked(it.entry.fileName) } },
@@ -157,32 +166,13 @@ internal fun ReadingCard(
                         )
                     }
 
-                    when (picker) {
-                        Picker.Tag -> {
-                            fun move(moves: Map<String, String>) {
-                                picker = null
-                                textVM.moveWith({ vm.retag(moves) }, onMoved)
-                            }
+                    if (isPickingDue && task != null) DuePicker(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        due = task.due,
+                        onPick = { setTask(task.copy(due = it)) },
+                    )
 
-                            TagPicker(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                current = tagOf(relativePath),
-                                tags = vm.tags.collectAsState().value,
-                                onPick = { move(vm.retagging(listOf(relativePath), it)) },
-                                onRename = { tag, newTag -> move(vm.renaming(tag, newTag)) },
-                            )
-                        }
-
-                        Picker.Due -> if (task != null) DuePicker(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            due = task.due,
-                            onPick = { setTask(task.copy(due = it)) },
-                        )
-
-                        null -> {}
-                    }
-
-                    CardText(textVM, words, hasFocus = picker == null, onGoTo, Modifier.weight(1f, fill = false))
+                    CardText(textVM, words, hasFocus = !isPickingDue && changer.edit == null, onGoTo, Modifier.weight(1f, fill = false))
 
                     if (task == null) {
                         val due by remember(textVM, formats) {
@@ -196,6 +186,8 @@ internal fun ReadingCard(
                     }
                 }
             }
+
+            TagChanging(changer, vm, Modifier.fillMaxSize())
         }
     }
 }
@@ -207,7 +199,8 @@ private fun CardBar(
     formats: EntryFormats,
     task: Task?,
     onTask: (Task?) -> Unit,
-    onPicker: (Picker) -> Unit,
+    onDue: () -> Unit,
+    onTag: () -> Unit,
     onClose: () -> Unit,
     onExpand: () -> Unit,
     onLinked: () -> Unit,
@@ -225,9 +218,9 @@ private fun CardBar(
                 task = task,
                 tag = tagOf(relativePath),
                 formats = formats,
-                onDueClick = { onPicker(Picker.Due) },
+                onDueClick = onDue,
                 onLinkedClick = onLinked,
-                onTagClick = { onPicker(Picker.Tag) },
+                onTagClick = onTag,
             )
         }
 

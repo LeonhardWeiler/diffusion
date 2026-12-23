@@ -1,5 +1,9 @@
 package io.github.leonhardweiler.diffusion.manager
 
+import io.github.leonhardweiler.diffusion.data.index.tagOf
+import io.github.leonhardweiler.diffusion.data.repo.withHues
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import android.util.Log
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.NoteIndex
@@ -52,6 +56,18 @@ class RepoSession(
         .map(::holdingFiles)
         .flowOn(Dispatchers.Default)
         .stateIn(env.appScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** A tag keeps its hue once it has one, also while no entry has it. */
+    val tagHues: StateFlow<Map<String, Int>> = combine(
+        prefs.tagHues,
+        noteIndex.state.map { it.notes.keys.mapNotNullTo(HashSet(), ::tagOf) }.distinctUntilChanged(),
+    ) { known, tags ->
+        withHues(known, tags).also { hues ->
+            if (hues.size > known.size) prefs.changeTagHues { withHues(it, tags) }
+        }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(env.appScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val storageManager: StorageManager by lazy { StorageManager(this, env) }
 
