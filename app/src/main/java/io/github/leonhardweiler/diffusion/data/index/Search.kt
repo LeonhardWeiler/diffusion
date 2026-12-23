@@ -52,8 +52,8 @@ private fun Entry.matches(filter: Filter, today: LocalDate): Boolean = when (fil
     is Filter.Is -> when (filter.kind) {
         Kind.Photo -> (files + this).any { isPhoto(it.fileName) }
         Kind.Audio -> (files + this).any { isRecording(it.fileName) }
-        Kind.Long -> isNote && title != null
-        Kind.Short -> isNote && title == null
+        Kind.Long -> isLong
+        Kind.Short -> isNote && !isLong
         Kind.Open -> task?.isDone == false
         Kind.Closed -> task?.isDone == true
     }

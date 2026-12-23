@@ -29,7 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +44,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,6 +77,7 @@ import io.github.leonhardweiler.diffusion.helper.shareWithAnotherApp
 import io.github.leonhardweiler.diffusion.helper.uriOf
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
 import io.github.leonhardweiler.diffusion.ui.component.SyncButton
+import io.github.leonhardweiler.diffusion.ui.viewmodel.Shown
 import io.github.leonhardweiler.diffusion.ui.viewmodel.StreamViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
@@ -127,7 +129,7 @@ fun StreamScreen(
 
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf<Picking?>(null) }
-    var onlyTasks by rememberSaveable { mutableStateOf(false) }
+    var chosen by rememberSaveable { mutableStateOf(Shown.All) }
 
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val entries by vm.entries.collectAsState()
@@ -143,7 +145,7 @@ fun StreamScreen(
 
     val isSearchOpen by vm.isSearching
     val isSearching = isSearchOpen && place == null
-    val isInTasks = onlyTasks && place == null
+    val shown = if (place == null) chosen else Shown.All
 
     fun show(new: Place) {
         picking = null
@@ -172,13 +174,13 @@ fun StreamScreen(
         vm.startDelete(gone.map { it.relativePath })
     }
 
-    BackHandler(enabled = selection.isNotEmpty() || onlyTasks || isSearching || picking != null || place != null) {
+    BackHandler(enabled = selection.isNotEmpty() || chosen != Shown.All || isSearching || picking != null || place != null) {
         when {
             picking != null -> picking = null
             selection.isNotEmpty() -> leaveSelection()
             place != null -> leavePlace()
             isSearching -> vm.closeSearch()
-            else -> onlyTasks = false
+            else -> chosen = Shown.All
         }
     }
 
@@ -191,7 +193,7 @@ fun StreamScreen(
         val taken = MyApp.appModule.shared.getAndUpdate { null } ?: return@LaunchedEffect
 
         opened = null
-        onlyTasks = false
+        chosen = Shown.All
         places = emptyList()
         leaveSelection()
         vm.closeSearch()
@@ -250,7 +252,6 @@ fun StreamScreen(
                     },
                 ) else StreamTopBar(
                     vm = vm,
-                    onBack = if (place == null) null else ::leavePlace,
                     onSearchClick = {
                         picking = null
                         places = emptyList()
@@ -268,6 +269,7 @@ fun StreamScreen(
             ) {
                 val streamState = rememberSaveable(saver = PositionSaver) { LazyListState() }
                 val tasksState = rememberSaveable(saver = PositionSaver) { LazyListState() }
+                val longNotesState = rememberSaveable(saver = PositionSaver) { LazyListState() }
                 val openTasks by vm.openTasks.collectAsState()
                 val allRows by vm.rows.collectAsState()
                 val linkedRows = remember(allRows, place) {
@@ -287,8 +289,22 @@ fun StreamScreen(
                 val listState = when {
                     place != null -> placeState
                     isNarrowed -> resultsState
-                    onlyTasks -> tasksState
-                    else -> streamState
+                    else -> when (chosen) {
+                        Shown.All -> streamState
+                        Shown.Tasks -> tasksState
+                        Shown.LongNotes -> longNotesState
+                    }
+                }
+
+                val shownRows = when {
+                    place is Place.LinkedTo -> linkedRows
+                    place != null -> allRows
+                    isNarrowed -> results?.rows.orEmpty()
+                    else -> when (chosen) {
+                        Shown.All -> allRows
+                        Shown.Tasks -> openTasks
+                        Shown.LongNotes -> vm.longNotes.collectAsState().value
+                    }
                 }
 
                 if (isNarrowed && results?.isExact == false) NothingExact()
@@ -297,16 +313,10 @@ fun StreamScreen(
                     if (isNarrowed && results?.isDone == true && results.rows.isEmpty()) NothingFound(Modifier.fillMaxSize())
                     else EntryList(
                         vm = vm,
-                        rows = when {
-                            place is Place.LinkedTo -> linkedRows
-                            place != null -> allRows
-                            isNarrowed -> results?.rows.orEmpty()
-                            onlyTasks -> openTasks
-                            else -> allRows
-                        },
+                        rows = shownRows,
                         listState = listState,
                         formats = formats,
-                        hasTime = !isInTasks,
+                        hasTime = shown != Shown.Tasks || isNarrowed,
                         words = results?.words.orEmpty(),
                         onEntryClick = { entry ->
                             picking = null
@@ -339,19 +349,31 @@ fun StreamScreen(
                         modifier = Modifier.fillMaxSize(),
                     )
 
+                    // the tasks are not in the order of their days
+                    if (shown != Shown.Tasks || isNarrowed) key(listState) {
+                        DateHandle(shownRows, listState, formats, Modifier.matchParentSize().padding(bottom = STRIP_HEIGHT))
+                    }
+
+                    // the time does not run while the card lies on top
+                    UndoBar(
+                        change = vm.undo.value.takeIf { opened == null },
+                        onUndo = vm::undoLast,
+                        onOver = vm::forgetUndo,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+
                     if (selection.isEmpty()) OfferStrip(
                         vm = vm,
                         listState = listState,
                         formats = formats,
                         results = results,
                         isSearching = isSearching,
-                        isInTasks = isInTasks,
-                        hasTasks = place !is Place.LinkedTo,
-                        isCovered = opened != null,
-                        onOnlyTasks = {
+                        shown = shown,
+                        isInLinked = place is Place.LinkedTo,
+                        onShow = {
                             picking = null
                             places = emptyList()
-                            onlyTasks = it
+                            chosen = it
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
@@ -467,8 +489,11 @@ fun StreamScreen(
                     onStopRecording = vm.recorder::startStop,
                     placeholder = when {
                         linkedTo != null -> R.string.write_to_it
-                        isInTasks -> R.string.new_task
-                        else -> R.string.write_something
+                        else -> when (shown) {
+                            Shown.All -> R.string.write_something
+                            Shown.Tasks -> R.string.new_task
+                            Shown.LongNotes -> R.string.new_long_note
+                        }
                     },
                     wantsFocus = wantsFocus,
                     onFocus = {
@@ -476,15 +501,15 @@ fun StreamScreen(
                         wantsFocus = false
                     },
                     onSend = {
-                        vm.send(asTask = isInTasks, linkedTo)
+                        vm.send(shown, linkedTo)
                         if (place is Place.At) {
                             places = emptyList()
                             vm.closeSearch()
-                            onlyTasks = false
+                            chosen = Shown.All
                         }
                         scope.launch { (if (place is Place.At) streamState else listState).scrollToItem(0) }
                     },
-                    onExpand = { vm.send(asTask = isInTasks, linkedTo, onSent = onEditClick) },
+                    onExpand = { vm.send(shown, linkedTo, onSent = onEditClick) },
                 )
             }
         }
@@ -557,21 +582,18 @@ private fun AskForNotifications(vm: StreamViewModel) {
 }
 
 @Composable
-private fun BackButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        SimpleIcon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-            contentDescription = stringResource(R.string.back),
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LinkedTopBar(onBack: () -> Unit) {
+private fun LinkedTopBar(onClose: () -> Unit) {
     TopAppBar(
         title = { Text(stringResource(R.string.linked)) },
-        navigationIcon = { BackButton(onBack) },
+        actions = {
+            IconButton(onClick = onClose) {
+                SimpleIcon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.close),
+                )
+            }
+        },
     )
 }
 
@@ -579,7 +601,6 @@ private fun LinkedTopBar(onBack: () -> Unit) {
 @Composable
 private fun StreamTopBar(
     vm: StreamViewModel,
-    onBack: (() -> Unit)?,
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
@@ -587,7 +608,6 @@ private fun StreamTopBar(
         title = {
             Text(text = vm.repoName, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
-        navigationIcon = { onBack?.let { BackButton(it) } },
         actions = {
             SyncButton(
                 state = vm.syncState.collectAsState().value,

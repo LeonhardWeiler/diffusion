@@ -18,12 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -32,39 +31,35 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Due
 import io.github.leonhardweiler.diffusion.data.index.Entry
+import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.dueIn
-import io.github.leonhardweiler.diffusion.data.index.signIn
-import io.github.leonhardweiler.diffusion.ui.viewmodel.Change
 import io.github.leonhardweiler.diffusion.ui.viewmodel.Results
+import io.github.leonhardweiler.diffusion.ui.viewmodel.Shown
 import io.github.leonhardweiler.diffusion.ui.viewmodel.StreamViewModel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The list keeps this much free below its last entry. */
 internal val STRIP_HEIGHT = 48.dp
 
-private const val UNDO_MS = 10_000L
 private const val FADE_IN_MS = 120
 private const val FADE_OUT_MS = 90
 
-/** So many entries away from the end, the way back is worth a button. */
-private const val FAR_ENTRIES = 10
+/** So far from the end, the way back is worth a button. */
+private val Far = 200.dp
 
 private sealed interface Offer {
     data class Tags(val word: String) : Offer
     data class Refs(val entries: List<Entry>) : Offer
     data class Date(val due: Due) : Offer
-    data class Undo(val change: Change) : Offer
     data object Filters : Offer
-    data object Tasks : Offer
+    data object Shown : Offer
 }
 
 /** Lies on top of the list, so that nothing in it moves when an offer comes or goes. Only the most urgent one is shown. */
@@ -75,34 +70,22 @@ internal fun OfferStrip(
     formats: EntryFormats,
     results: Results?,
     isSearching: Boolean,
-    isInTasks: Boolean,
-    hasTasks: Boolean,
-    isCovered: Boolean,
-    onOnlyTasks: (Boolean) -> Unit,
+    shown: Shown,
+    isInLinked: Boolean,
+    onShow: (Shown) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val word = rememberTypedTag(vm.draft)
     val refs = rememberRefOffers(vm.draft, vm.entries.collectAsState().value, own = null)
     val due by remember(vm, formats) { derivedStateOf { dueIn(vm.draft.text, formats.now) } }
-    val isTypingSign by remember(vm) { derivedStateOf { signIn(vm.query.text) != null } }
-    val undo = vm.undo.value
 
     val offer = when {
-        isSearching && undo != null && !isTypingSign -> Offer.Undo(undo)
         isSearching -> Offer.Filters
         word != null -> Offer.Tags(word)
         refs.isNotEmpty() -> Offer.Refs(refs)
-        !isInTasks && due != null -> due?.let { Offer.Date(it) }
-        undo != null -> Offer.Undo(undo)
-        hasTasks -> Offer.Tasks
-        else -> null
-    }
-
-    val accessibility = LocalAccessibilityManager.current
-    LaunchedEffect(undo, isCovered) {
-        if (undo == null || isCovered) return@LaunchedEffect
-        delay(accessibility?.calculateRecommendedTimeoutMillis(UNDO_MS, containsText = true, containsControls = true) ?: UNDO_MS)
-        vm.forgetUndo(undo)
+        shown != Shown.Tasks && due != null -> due?.let { Offer.Date(it) }
+        isInLinked -> null
+        else -> Offer.Shown
     }
 
     Row(
@@ -120,16 +103,15 @@ internal fun OfferStrip(
             contentKey = { it?.javaClass },
             contentAlignment = Alignment.BottomStart,
             transitionSpec = { fadeIn(tween(FADE_IN_MS)) togetherWith fadeOut(tween(FADE_OUT_MS)) using null },
-        ) { shown ->
+        ) { offered ->
             // full width, or the fading one jumps to the start of the other
             Box(Modifier.fillMaxWidth()) {
-                when (shown) {
-                    is Offer.Tags -> TagSuggestions(vm.draft, shown.word, vm.tags.collectAsState().value)
-                    is Offer.Refs -> RefButtons(vm.draft, shown.entries)
-                    is Offer.Date -> DueOffer(shown.due, formats, vm.isTask.value) { vm.isTask.value = it }
-                    is Offer.Undo -> UndoButton(shown.change, onClick = vm::undoLast)
+                when (offered) {
+                    is Offer.Tags -> TagSuggestions(vm.draft, offered.word, vm.tags.collectAsState().value)
+                    is Offer.Refs -> RefButtons(vm.draft, offered.entries)
+                    is Offer.Date -> DueOffer(offered.due, formats, vm.isTask.value) { vm.isTask.value = it }
                     Offer.Filters -> FilterOffers(vm, results, formats)
-                    Offer.Tasks -> OpenTasksButton(vm.openTasks.collectAsState().value, isInTasks, onOnlyTasks)
+                    Offer.Shown -> ShownButtons(vm, shown, onShow)
                     null -> {}
                 }
             }
@@ -140,35 +122,29 @@ internal fun OfferStrip(
 }
 
 @Composable
-private fun UndoButton(change: Change, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .clip(ButtonShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 40.dp)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            modifier = Modifier.weight(1f, fill = false),
-            text = change.detail?.let { stringResource(change.text, it) } ?: stringResource(change.text),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Text(
-            text = stringResource(R.string.undo),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+private fun ShownButtons(vm: StreamViewModel, shown: Shown, onShow: (Shown) -> Unit) {
+    val longNotes = vm.longNotes.collectAsState().value
+    val count = remember(longNotes) { longNotes.count { it is StreamRow.Message } }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f, fill = false)) {
+            OpenTasksButton(vm.openTasks.collectAsState().value, isOn = shown == Shown.Tasks) {
+                onShow(if (it) Shown.Tasks else Shown.All)
+            }
+        }
+        if (count > 0 || shown == Shown.LongNotes) ToggleButton(
+            label = stringResource(R.string.long_notes, count),
+            icon = if (shown == Shown.LongNotes) Icons.Rounded.Close else null,
+            isOn = shown == Shown.LongNotes,
+            onChange = { onShow(if (it) Shown.LongNotes else Shown.All) },
         )
     }
 }
 
 @Composable
 private fun ToEndButton(listState: LazyListState) {
-    val isFar by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex >= FAR_ENTRIES } }
+    val far = with(LocalDensity.current) { Far.toPx() }
+    val isFar by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > far } }
     val scope = rememberCoroutineScope()
 
     AnimatedVisibility(isFar, enter = fadeIn(tween(FADE_IN_MS)), exit = fadeOut(tween(FADE_OUT_MS))) {

@@ -194,7 +194,7 @@ private fun ActionButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToggleButton(
+internal fun ToggleButton(
     label: String,
     icon: ImageVector?,
     isOn: Boolean,
