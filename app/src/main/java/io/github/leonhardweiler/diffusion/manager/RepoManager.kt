@@ -3,9 +3,11 @@ package io.github.leonhardweiler.diffusion.manager
 import android.util.Log
 import io.github.leonhardweiler.diffusion.data.AppPreferences
 import io.github.leonhardweiler.diffusion.data.repo.RepoConfig
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -149,12 +151,11 @@ class RepoManager(
         keyStore.remove(keyId)
     }
 
-    suspend fun syncAllQuietly() {
+    suspend fun syncAllQuietly(): Unit = coroutineScope {
         _repos.value.forEach { session ->
-            if (!session.syncsOnOpenAndClose()) return@forEach
-            if (!session.open()) return@forEach
-
-            session.storageManager.syncWithRemote(announceErrors = false)
+            launch {
+                if (session.syncsByItself() && session.open()) session.storageManager.syncWithRemote(announceErrors = false)
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package io.github.leonhardweiler.diffusion.manager
 
 import android.util.Log
 import io.github.leonhardweiler.diffusion.R
+import io.github.leonhardweiler.diffusion.ui.model.Cred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,26 +70,7 @@ internal class RepoSync(
         }
 
         if (hasRemote) {
-            _state.emit(SyncState.Pull)
-
-            var fetched = gitManager.fetch(cred)
-
-            // a network is reported as validated a moment before names resolve
-            if (fetched.isNetworkFailure()) {
-                Log.d(TAG, "fetch: no network yet, trying once more")
-                delay(RETRY_AFTER_NETWORK_FAILURE_MS)
-                fetched = gitManager.fetch(cred)
-            }
-
-            fetched.fold({ merge() }, { failure(it) }).onFailure { err ->
-                isError = true
-                reportFailure(err)
-            }
-        }
-
-        if (hasRemote && !isError) {
-            _state.emit(SyncState.Push)
-            gitManager.push(cred).onFailure { err ->
+            pushOrPull(cred).onFailure { err ->
                 isError = true
                 reportFailure(err)
             }
@@ -105,15 +87,39 @@ internal class RepoSync(
         return success(Unit)
     }
 
-    private suspend fun merge(): Result<Unit> = files.withLock {
-        gitManager.mergeFetched(repo.gitAuthor()).also { merged ->
-            // a conflict is written into the notes too
-            val err = merged.exceptionOrNull()
-            val wroteNotes = err == null ||
-                    err is GitException && err.type == GitExceptionType.MergeConflict
-
-            if (wroteNotes && repo.showsItsNotes) rebuildIndex()
+    /** A push only goes through if the remote has nothing new, so mostly 1 connection is enough. */
+    private suspend fun pushOrPull(cred: Cred?): Result<Unit> {
+        if (gitManager.isUnpushed()) {
+            _state.emit(SyncState.Push)
+            val pushed = retried { gitManager.push(cred) }
+            if (pushed.isSuccess || pushed.isNetworkFailure()) return pushed
         }
+
+        _state.emit(SyncState.Pull)
+        retried { gitManager.fetch(cred) }.fold({ merge() }, { failure(it) }).onFailure { return failure(it) }
+
+        if (!gitManager.isUnpushed()) return success(Unit)
+        _state.emit(SyncState.Push)
+        return gitManager.push(cred)
+    }
+
+    /** A network is reported as validated a moment before names resolve. */
+    private suspend fun retried(call: suspend () -> Result<Unit>): Result<Unit> {
+        val first = call()
+        if (!first.isNetworkFailure()) return first
+
+        Log.d(TAG, "no network yet, trying once more")
+        delay(RETRY_AFTER_NETWORK_FAILURE_MS)
+        return call()
+    }
+
+    private suspend fun merge(): Result<Unit> = files.withLock {
+        val merged = gitManager.mergeFetched(repo.gitAuthor())
+        // a conflict is written into the notes too
+        val wroteNotes = merged.getOrElse { it is GitException && it.type == GitExceptionType.MergeConflict }
+
+        if (wroteNotes && repo.showsItsNotes) rebuildIndex()
+        merged.map { }
     }
 
     private suspend fun fail(message: String?) {

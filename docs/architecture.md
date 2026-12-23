@@ -136,10 +136,13 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 ## Sync
 
 - Writing and syncing are separate. `RepoSync` is the only thing that commits, pulls and pushes.
-- Automatic sync on open and `MainActivity.onStop` (`syncAllQuietly`): skips uninitialised repos,
+- Automatic sync on open, on coming back, on leaving (`syncAllQuietly`) and 10 seconds after the last write,
+  because Android may freeze the app as soon as it is left. It skips uninitialised repos,
   joins `StorageManager.lastWrite` first (every note write goes through `startWrite`),
-  waits for a validated network, retries a `NetworkUnreachable` fetch once, and stays quiet on failure.
+  waits for a validated network, retries a `NetworkUnreachable` once, and stays quiet on failure.
   With `syncOnlyOnWifi` it treats a metered network as offline; the cloud button ignores that setting.
+- A connection costs more than all the rest, so a commit is pushed without a fetch first: the remote only takes it if it has nothing new.
+  Otherwise fetch, merge and push follow. Merging and reading the notes again are left out if nothing came.
 - `refreshLocalChanges()` runs before `SyncState.Ok` is emitted.
 - `push` throws for every `RemoteRefUpdate` that is not `OK` or `UP_TO_DATE`.
 - A sync may change the note that is open. `updateNote` gets the text the editor started from and merges both

@@ -64,7 +64,7 @@ class RepoSession(
 
     suspend fun remoteUrl(): String = prefs.remoteUrl.get()
 
-    suspend fun syncsOnOpenAndClose(): Boolean = prefs.syncOnOpenAndClose.get()
+    suspend fun syncsByItself(): Boolean = prefs.syncOnOpenAndClose.get()
 
     suspend fun gitAuthor(): GitAuthor = GitAuthor(
         name = prefs.authorName.get(),
