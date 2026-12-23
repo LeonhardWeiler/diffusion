@@ -57,7 +57,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
@@ -173,18 +172,17 @@ internal class EntryFormats(
 @Composable
 internal fun rememberEntryFormats(): EntryFormats {
     val context = LocalContext.current
-    val locale = LocalLocale.current.platformLocale
 
     val resources = LocalResources.current
     val clock = rememberClock()
 
-    return remember(context, locale, resources) {
+    return remember(context, resources) {
         EntryFormats(
-            time = timeFormatOf(context, locale),
-            day = dateFormatOf("EEEdMMMM", locale),
-            dayOfAnotherYear = dateFormatOf("EEEdMMMMyyyy", locale),
-            month = dateFormatOf("LLLL", locale),
-            monthOfAnotherYear = dateFormatOf("LLLLyyyy", locale),
+            time = timeFormatOf(context),
+            day = dateFormatOf("EEEdMMMM"),
+            dayOfAnotherYear = dateFormatOf("EEEdMMMMyyyy"),
+            month = dateFormatOf("LLLL"),
+            monthOfAnotherYear = dateFormatOf("LLLLyyyy"),
             resources = resources,
             clock = clock,
         )

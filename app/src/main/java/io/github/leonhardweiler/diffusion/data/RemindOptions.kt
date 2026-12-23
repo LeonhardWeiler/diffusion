@@ -5,7 +5,6 @@ import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.helper.timeFormatOf
 import java.time.Duration
 import java.time.LocalTime
-import java.util.Locale
 
 enum class OnDayBefore(val time: LocalTime?) {
     OFF(null),
@@ -14,7 +13,7 @@ enum class OnDayBefore(val time: LocalTime?) {
     EVENING(LocalTime.of(18, 0)),
     NIGHT(LocalTime.of(21, 0));
 
-    override fun toString(): String = time?.let(timeFormatOf(MyApp.appModule.context, Locale.getDefault())::format)
+    override fun toString(): String = time?.let(timeFormatOf(MyApp.appModule.context)::format)
         ?: MyApp.appModule.uiHelper.getString(R.string.off)
 }
 

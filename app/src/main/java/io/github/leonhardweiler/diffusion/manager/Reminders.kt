@@ -34,7 +34,6 @@ import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.util.Locale
 
 private const val CHANNEL = "tasks"
 private const val NOTIFICATION_ID = 1
@@ -159,12 +158,8 @@ class Reminders(
     }
 
     // never "tomorrow": it is still there the next day
-    private fun dateOf(due: Due): String {
-        val locale = Locale.getDefault()
-
-        return listOfNotNull(
-            dateFormatOf("EEEEdMMMM", locale).format(due.day),
-            due.time?.let(timeFormatOf(context, locale)::format),
-        ).joinToString(", ")
-    }
+    private fun dateOf(due: Due): String = listOfNotNull(
+        dateFormatOf("EEEEdMMMM").format(due.day),
+        due.time?.let(timeFormatOf(context)::format),
+    ).joinToString(", ")
 }

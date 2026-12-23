@@ -81,8 +81,10 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - `NoteIndex` holds the first 2000 bytes of every note, read newest first. They outlive the activity, so the stream is complete
   at once after a rotation; a saved scroll position only counts within the process, because a new one shows a part first.
 - What comes and goes above the input field (offers, undo, to-dos) lies on top of the list and never changes its height, so the list does not hop.
+- Dates and pickers are English like the texts, with the order and the first day of the week of the region of the phone.
+  Speech is recognised in the language of the phone.
 - Search in the stream: `#` tag, `!` kind, `:` date. The same sign widens, different ones and words narrow.
-  Only filters that still leave an entry are offered. A tag stays a word if it is typed without being picked.
+  Only filters that still leave an entry are offered. A space or the search key picks the one that was typed, if only 1 fits.
   Words are looked up in those 2000 bytes first, then in the whole of longer notes, so hits can still arrive above.
 - Only if no entry holds all words within the filters, those with the most words count, each with up to 1 typo from 4 letters on.
   A typo is only looked for at the start of a word, else short words fit everywhere. Marked is what stands in the text, not what was typed.

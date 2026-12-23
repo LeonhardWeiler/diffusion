@@ -5,8 +5,14 @@ import android.text.format.DateFormat
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-fun dateFormatOf(skeleton: String, locale: Locale): DateTimeFormatter =
-    DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+/** English like all texts, with the order and the first day of the week of the region. */
+fun appLocale(): Locale = Locale.Builder().setLanguage("en").setRegion(Locale.getDefault().country).build()
 
-fun timeFormatOf(context: Context, locale: Locale): DateTimeFormatter =
-    dateFormatOf(if (DateFormat.is24HourFormat(context)) "Hm" else "hm", locale)
+fun dateFormatOf(skeleton: String): DateTimeFormatter {
+    val locale = appLocale()
+
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+}
+
+fun timeFormatOf(context: Context): DateTimeFormatter =
+    dateFormatOf(if (DateFormat.is24HourFormat(context)) "Hm" else "hm")
