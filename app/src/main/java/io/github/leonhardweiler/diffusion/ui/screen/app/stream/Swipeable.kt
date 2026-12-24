@@ -1,7 +1,9 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -69,6 +71,7 @@ private val ArmedRange = 20.dp
 private const val OPENS_FROM = 0.42f
 private const val TOSS_SECONDS = 0.05f
 private const val STIFFNESS = 470f
+private const val DAMPING = 0.855f
 
 /** A side without a swipe gives way only a little. */
 private const val RESISTANCE = 0.15f
@@ -160,8 +163,13 @@ internal fun Swipeable(
 
     fun settle(at: Float, velocity: Float = 0f) {
         settling?.cancel()
+        val from = offset
         settling = scope.launch {
-            animate(offset, at, velocity, spring(stiffness = STIFFNESS)) { value, _ -> move(value) }
+            AnimationState(from, velocity).animateTo(at, spring(DAMPING, STIFFNESS)) {
+                val isThere = if (from < at) value >= at else value <= at
+                move(if (isThere) at else value)
+                if (isThere) cancelAnimation()
+            }
         }
     }
 
