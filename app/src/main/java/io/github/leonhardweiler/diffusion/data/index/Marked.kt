@@ -19,6 +19,18 @@ data class Styled(val range: IntRange, val look: Look)
 /** A line that is a paragraph of its own. Where it wraps, it goes on [indent] em further in. */
 data class OwnLine(val range: IntRange, val look: Look? = null, val indent: Float = 0f)
 
+/** A sign that is drawn on the letters in [range]. */
+data class Drawing(val range: IntRange, val drawn: Drawn)
+
+/** What a text without its signs looks like. */
+data class Looks(
+    val styled: List<Styled> = emptyList(),
+    val lines: List<OwnLine> = emptyList(),
+    val drawn: List<Drawing> = emptyList(),
+)
+
+data class Rendered(val text: String, val looks: Looks, val links: List<Link>)
+
 class Marked(
     val text: String,
     val signs: List<Mark>,
@@ -291,7 +303,13 @@ class Shown(
     val veiled: List<Mark>,
     private val starts: IntArray,
 ) {
-    val drawn = (signs + veiled).filter { it.drawn != null }
+    val looks by lazy {
+        Looks(
+            styled = marked.styled.map { it.copy(range = range(it.range)) }.filterNot { it.range.isEmpty() },
+            lines = marked.lines.map { it.copy(range = range(it.range)) },
+            drawn = (signs + veiled).mapNotNull { sign -> sign.drawn?.let { Drawing(letters(sign), it) } },
+        )
+    }
 
     /** Where [offset] of the source is. */
     fun offset(offset: Int): Int {
@@ -305,8 +323,7 @@ class Shown(
 
     fun range(range: IntRange): IntRange = offset(range.first) until offset(range.last + 1)
 
-    /** What a [drawn] sign lies on. */
-    fun letters(sign: Mark): IntRange = offset(sign.range.first).let { it until it + sign.shown.length }
+    private fun letters(sign: Mark): IntRange = offset(sign.range.first).let { it until it + sign.shown.length }
 }
 
 /** The lines that [from]..[to] touches. */
@@ -331,4 +348,40 @@ fun Marked.shownIn(written: IntRange?): Shown {
         end = sign.range.last + 1
     }
     return Shown(shown.append(text, end, text.length).toString(), this, hidden, veiled, starts)
+}
+
+private val blankLines = Regex("""(?<=\n)(?:[ \t]*\n)+""")
+
+/** For the stream: also without the lines of a code block that only hold its signs and, if it is [dense], without blank lines. */
+fun Marked.rendered(dense: Boolean): Rendered {
+    val codeBlocks = styled.filter { it.look == Look.CodeBlock }
+    val hidden = signs.map { sign ->
+        val block = codeBlocks.find { sign.range.first in it.range }
+        val start = if (block != null && sign.range.first > block.range.first) sign.range.first - 1 else sign.range.first
+        val end = if (block != null && start == block.range.first) minOf(sign.range.last + 1, text.lastIndex) else sign.range.last
+        sign.copy(range = start..end, isAlways = true)
+    }
+    val blank = if (dense) blankLines.findAll(text).map { Mark(it.range, isAlways = true) }.toList() else emptyList()
+
+    // an empty line in front of a fence, or a fence behind a fence, share a line break
+    var free = 0
+    val apart = (hidden + blank).sortedWith(bySource).map { sign ->
+        val start = maxOf(sign.range.first, free)
+        free = maxOf(start, sign.range.last + 1)
+        sign.copy(range = start until free)
+    }
+
+    val shown = Marked(text, apart, styled, links, lines).shownIn(null)
+    if (shown.text.isBlank() && shown.looks.drawn.isEmpty()) return Rendered(text, Looks(), emptyList())
+
+    return Rendered(
+        text = shown.text,
+        looks = shown.looks,
+        links = links.map { link ->
+            when (link) {
+                is Ref -> link.copy(range = shown.range(link.range))
+                is WebLink -> link.copy(range = shown.range(link.range))
+            }
+        },
+    )
 }

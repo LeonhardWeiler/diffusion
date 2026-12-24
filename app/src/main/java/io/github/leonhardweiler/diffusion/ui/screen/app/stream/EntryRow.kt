@@ -1,8 +1,5 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
-import io.github.leonhardweiler.diffusion.helper.openUrlInBrowser
-import io.github.leonhardweiler.diffusion.data.index.WebLink
-import io.github.leonhardweiler.diffusion.data.index.Link
 import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,7 +62,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +76,6 @@ import io.github.leonhardweiler.diffusion.data.index.Due
 import io.github.leonhardweiler.diffusion.data.index.Filter
 import io.github.leonhardweiler.diffusion.data.index.Kind
 import io.github.leonhardweiler.diffusion.data.index.Overdue
-import io.github.leonhardweiler.diffusion.data.index.Ref
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.Written
@@ -336,15 +331,14 @@ internal fun EntryRow(
                     }
                 }
 
-                val text = entry.excerpt?.takeIf { entry.isNote } ?: entry.text
-                if (text.isNotEmpty()) {
-                    Text(
-                        text = marked(text, words, if (entry.excerpt == null) message.refs + entry.webLinks else emptyList(), onGoTo),
-                        maxLines = if (entry.title == null) MESSAGE_LINES else TITLED_LINES,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
+                val maxLines = if (entry.title == null) MESSAGE_LINES else TITLED_LINES
+                val excerpt = entry.excerpt?.takeIf { entry.isNote }
+                if (excerpt != null) Text(
+                    text = marked(excerpt, words),
+                    maxLines = maxLines,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyLarge,
+                ) else if (entry.text.isNotEmpty()) NoteText(entry.text, entry.looks, message.refs + entry.webLinks, words, maxLines, onGoTo)
 
                 if (photos.isNotEmpty()) PhotoGrid(photos, pathOf, onFile)
 
@@ -418,28 +412,12 @@ private fun Modifier.onLongPress(label: String, onLongPress: () -> Unit): Modifi
 }
 
 @Composable
-private fun marked(
-    text: String,
-    words: List<String>,
-    links: List<Link> = emptyList(),
-    onGoTo: (fileName: String) -> Unit = {},
-): AnnotatedString {
-    val linkStyle = refStyle()
+private fun marked(text: String, words: List<String>): AnnotatedString {
     val style = hitStyle()
-    val context = LocalContext.current
 
-    return remember(text, words, links, onGoTo, style, linkStyle, context) {
+    return remember(text, words, style) {
         buildAnnotatedString {
             append(text)
-            links.forEach { link ->
-                val end = link.range.last + 1
-                val clickable = when (link) {
-                    is Ref -> LinkAnnotation.Clickable(link.fileName) { onGoTo(link.fileName) }
-                    is WebLink -> LinkAnnotation.Clickable(link.url) { openUrlInBrowser(context, link.url) }
-                }
-                addStyle(linkStyle, link.range.first, end)
-                addLink(clickable, link.range.first, end)
-            }
             placesOf(words, text).forEach { addStyle(style, it.first, it.last + 1) }
         }
     }

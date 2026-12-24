@@ -1,11 +1,13 @@
 package io.github.leonhardweiler.diffusion
 
+import io.github.leonhardweiler.diffusion.data.index.Drawn
 import io.github.leonhardweiler.diffusion.data.index.Look
 import io.github.leonhardweiler.diffusion.data.index.Ref
 import io.github.leonhardweiler.diffusion.data.index.WebLink
 import io.github.leonhardweiler.diffusion.data.index.linesAround
 import io.github.leonhardweiler.diffusion.data.index.linksMarked
 import io.github.leonhardweiler.diffusion.data.index.markdownMarked
+import io.github.leonhardweiler.diffusion.data.index.rendered
 import io.github.leonhardweiler.diffusion.data.index.shownIn
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -76,7 +78,7 @@ class MarkedTest {
 
         assertEquals("- **b** y\n".repeat(1000), shown.text)
         assertEquals("- ", shown.text.substring(shown.range(second.range)))
-        assertEquals("-", shown.text.substring(shown.letters(second)))
+        assertEquals("-", shown.text.substring(shown.looks.drawn.first().range))
         assertEquals(marked.text, marked.blocks.joinToString("\n") { marked.text.substring(it.range) })
     }
 
@@ -93,8 +95,7 @@ class MarkedTest {
         assertEquals(shown.text.length, shown.offset(text.length))
         assertEquals("y", shown.text.substring(shown.range(shown.marked.links.single().range)))
 
-        val drawn = shown.drawn.single()
-        assertEquals("\u2003", shown.text.substring(shown.letters(drawn)))
+        assertEquals("\u2003", shown.text.substring(shown.looks.drawn.single().range))
     }
 
     @Test
@@ -102,6 +103,37 @@ class MarkedTest {
         assertEquals(listOf(Look.Title to "# a *b*", Look.Italic to "b"), looks("# a *b*"))
         assertEquals(listOf(Look.Bold to "a *b*", Look.Italic to "b"), looks("**a *b***"))
         assertEquals(listOf(Look.CodeBlock to "```\na\n```"), looks("```\na\n```\nb"))
+    }
+
+    @Test
+    fun the_stream_shows_no_lines_that_only_hold_signs() {
+        fun rendered(text: String, dense: Boolean = false) = markdownMarked(text).rendered(dense)
+
+        mapOf(
+            "a\n```kt\nb\n\nc\n```\nd" to "a\nb\n\nc\nd",
+            "```\na" to "a",
+            "```\n```\na" to "\na",
+            "a\n```" to "a\n",
+            "```" to "```",
+            "---" to "\u2003",
+        ).forEach { (text, expected) -> assertEquals(expected, rendered(text).text, text) }
+
+        assertEquals("a\nb\nc", rendered("a\n\n```\nb\n```\n \nc", dense = true).text)
+        assertEquals("a\n\nb", rendered("```\na\n\n```\nb", dense = true).text)
+    }
+
+    @Test
+    fun looks_and_links_lie_on_what_the_stream_shows() {
+        val (text, looks, links) = markdownMarked("## a\n\n- [x] **b**\n> [c](https://c.org)\n```\nd\n```\n[[e.md|f]]").rendered(dense = true)
+
+        assertEquals("a\n\u2003\u2002b\n\u2003c\nd\nf", text)
+        assertEquals(
+            listOf(Look.Heading to "a", Look.Bold to "b", Look.CodeBlock to "d"),
+            looks.styled.map { it.look to text.substring(it.range) },
+        )
+        assertEquals(listOf(Drawn.Done to 2, Drawn.Quote to 6), looks.drawn.map { it.drawn to it.range.first })
+        assertEquals(listOf("a", "\u2003\u2002b", "\u2003c"), looks.lines.map { text.substring(it.range) })
+        assertEquals(setOf("c", "f"), links.map { text.substring(it.range) }.toSet())
     }
 
     @Test

@@ -24,16 +24,17 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.leonhardweiler.diffusion.data.index.Drawn
 import io.github.leonhardweiler.diffusion.data.index.Look
+import io.github.leonhardweiler.diffusion.data.index.Looks
 import io.github.leonhardweiler.diffusion.data.index.Mark
 import io.github.leonhardweiler.diffusion.data.index.Marked
 import io.github.leonhardweiler.diffusion.data.index.Ref
-import io.github.leonhardweiler.diffusion.data.index.Shown
 import io.github.leonhardweiler.diffusion.data.index.bySource
 import io.github.leonhardweiler.diffusion.data.index.linesAround
 import io.github.leonhardweiler.diffusion.data.index.placesOf
@@ -41,7 +42,7 @@ import io.github.leonhardweiler.diffusion.data.index.shownIn
 import io.github.leonhardweiler.diffusion.ui.screen.app.stream.hitStyle
 import io.github.leonhardweiler.diffusion.ui.screen.app.stream.refStyle
 
-private const val CODE_ALPHA = 0.07f
+internal const val CODE_ALPHA = 0.07f
 
 /** As wide as a box: "- [" */
 private const val LETTERS_UNDER_A_SIGN = 3
@@ -59,7 +60,7 @@ internal class Marks(private val mark: (String) -> Marked) {
     }
 }
 
-private fun spanOf(look: Look) = when (look) {
+internal fun spanOf(look: Look) = when (look) {
     Look.Title -> SpanStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Look.Heading -> SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
     Look.Subheading -> SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -150,12 +151,23 @@ internal fun rememberMarkedText(
     }
 }
 
-/** What stands for the signs and is no letter. */
-internal fun DrawScope.drawSigns(shown: Shown, layout: TextLayoutResult, color: Color, accent: Color, onAccent: Color) {
-    shown.marked.styled.forEach {
-        if (it.look != Look.CodeBlock) return@forEach
-        val top = layout.getLineTop(layout.getLineForOffset(shown.offset(it.range.first)))
-        val bottom = layout.getLineBottom(layout.getLineForOffset(shown.offset(it.range.last + 1)))
+/** What stands for the signs and is no letter. The bar of a quote is [quoteInset] in its sign. */
+internal fun DrawScope.drawSigns(
+    looks: Looks,
+    layout: TextLayoutResult,
+    color: Color,
+    accent: Color,
+    onAccent: Color,
+    quoteInset: Dp = 4.dp,
+) {
+    // the lines behind the last one shown are not in the layout
+    val text = layout.layoutInput.text
+    val end = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true)
+
+    looks.styled.forEach {
+        if (it.look != Look.CodeBlock || it.range.first >= end) return@forEach
+        val top = layout.getLineTop(layout.getLineForOffset(it.range.first))
+        val bottom = layout.getLineBottom(layout.getLineForOffset(minOf(it.range.last + 1, end)))
         val edge = 8.dp.toPx()
         drawRoundRect(
             color = color.copy(alpha = CODE_ALPHA),
@@ -165,11 +177,11 @@ internal fun DrawScope.drawSigns(shown: Shown, layout: TextLayoutResult, color: 
         )
     }
 
-    shown.drawn.forEach { sign ->
-        shown.letters(sign).forEach { letter ->
+    looks.drawn.forEach { sign ->
+        sign.range.forEach letters@{ letter ->
+            if (letter >= end) return@letters
             val box = layout.getBoundingBox(letter)
             when (val drawn = sign.drawn) {
-                null -> Unit
                 Drawn.Bullet -> drawCircle(color, radius = 2.5.dp.toPx(), center = box.center)
                 Drawn.Open, Drawn.Done -> drawCheckBox(box, drawn == Drawn.Done, color, accent, onAccent)
                 Drawn.Line -> drawLine(
@@ -179,13 +191,12 @@ internal fun DrawScope.drawSigns(shown: Shown, layout: TextLayoutResult, color: 
                     strokeWidth = 1.dp.toPx(),
                 )
                 Drawn.Quote -> {
-                    val end = shown.text.indexOf('\n', letter).let { if (it == -1) shown.text.length else it }
-                    // a veiled sign takes no room
-                    val x = box.left + if (shown.veiled.isEmpty()) 4.dp.toPx() else -8.dp.toPx()
+                    val lineEnd = text.indexOfAny(charArrayOf('\n', '\u200B'), letter).let { if (it == -1) end else minOf(it, end) }
+                    val x = box.left + quoteInset.toPx()
                     drawLine(
                         color = accent,
                         start = Offset(x, box.top),
-                        end = Offset(x, layout.getLineBottom(layout.getLineForOffset(end))),
+                        end = Offset(x, layout.getLineBottom(layout.getLineForOffset(lineEnd))),
                         strokeWidth = 3.dp.toPx(),
                     )
                 }
