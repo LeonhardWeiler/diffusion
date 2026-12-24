@@ -20,7 +20,7 @@ enum class TagTone(
     Card(0.235f to 0.042f, 0.955f to 0.022f, { MaterialTheme.colorScheme.surfaceContainerHigh }),
     Chip(0.32f to 0.065f, 0.89f to 0.055f, { MaterialTheme.colorScheme.surfaceContainerHighest }),
     Text(0.87f to 0.1f, 0.38f to 0.1f, { MaterialTheme.colorScheme.onSurface }),
-    Swipe(0.5f to 0.13f, 0.58f to 0.14f, { MaterialTheme.colorScheme.secondaryContainer });
+    Swipe(0.5f to 0.13f, 0.58f to 0.14f, { MaterialTheme.colorScheme.onSurfaceVariant });
 
     internal fun of(hue: Int, isDark: Boolean): Color {
         val (lightness, chroma) = if (isDark) dark else light
