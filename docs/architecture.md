@@ -64,6 +64,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - The tags lie above the notes, the one used last first. A chosen one narrows the notes, tasks and long notes, and what is written gets it.
   A wheel chooses the tag. A long press on a tag, or its pencil in the wheel, renames, colours, merges or removes it.
 - The swipe is that of the thread list of T3 Code, in the colour of the tag: a short one stays open with 2 buttons, a long one runs the first.
+  Unlike there, that one is a ring that fills up while pulling on. Its middle stays empty.
 - A new tag moves the file, one rename per entry. Renaming a tag to an existing one merges them.
   Interrupted halfway, some entries keep the old tag and nothing is lost; a note never replaces another one of the same name.
 - A task is a front matter head with `task: open` or `task: done`, and `due: 2026-12-23` or `due: 2026-12-23 10:00`.

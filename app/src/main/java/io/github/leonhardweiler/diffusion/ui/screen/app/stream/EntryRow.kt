@@ -243,11 +243,11 @@ internal fun EntryRow(
     val tagged = tagColor(entry.tag, TagTone.Swipe)
     val grey = MaterialTheme.colorScheme.secondaryContainer
     val onGrey = MaterialTheme.colorScheme.onSecondaryContainer
-    val onTagged = if (entry.tag == null) onGrey else Color.White
+    val onSurface = MaterialTheme.colorScheme.onSurface
 
     Swipeable(
         toStart = listOf(
-            Swipe(Icons.Rounded.Tag, stringResource(R.string.tag), tagged, onTagged, onTag, pull = tagPull),
+            Swipe(Icons.Rounded.Tag, stringResource(R.string.tag), tagged, onSurface, onTag, pull = tagPull),
             Swipe(
                 icon = Icons.Rounded.Delete,
                 label = delete,
@@ -258,7 +258,7 @@ internal fun EntryRow(
             ),
         ),
         toEnd = listOfNotNull(
-            Swipe(Icons.AutoMirrored.Rounded.Reply, reply, tagged, onTagged, onReply),
+            Swipe(Icons.AutoMirrored.Rounded.Reply, reply, tagged, onSurface, onReply),
             if (entry.isNote) Swipe(
                 icon = if (entry.task == null) Icons.Rounded.TaskAlt else Icons.Rounded.RemoveDone,
                 label = stringResource(if (entry.task == null) R.string.task else R.string.no_task),
