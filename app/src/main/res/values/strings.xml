@@ -69,6 +69,8 @@
     <string name="new_long_note">Title</string>
     <string name="make_task">Make it a task</string>
     <string name="now_a_task">Now a task</string>
+    <string name="task">Task</string>
+    <string name="no_task">No task</string>
     <string name="no_longer_a_task">No longer a task</string>
     <string name="done">Done</string>
     <string name="open_again">Open again</string>

@@ -225,6 +225,7 @@ internal fun EntryRow(
     onReply: () -> Unit,
     onTag: () -> Unit,
     tagPull: Pull,
+    openSwipe: OpenSwipe,
     onDelete: () -> Unit,
     onDue: () -> Unit,
     onTask: (Task?) -> Unit,
@@ -243,15 +244,34 @@ internal fun EntryRow(
 
     fun toggleTask() = onTask(if (entry.task != null) null else taskFrom(entry, formats.now))
 
+    val tagged = tagColor(entry.tag, TagTone.Swipe)
+    val grey = MaterialTheme.colorScheme.secondaryContainer
+    val onGrey = MaterialTheme.colorScheme.onSecondaryContainer
+    val onTagged = if (entry.tag == null) onGrey else Color.White
+
     Swipeable(
-        toStart = listOf(Swipe(Icons.Rounded.Tag, onTag, pull = tagPull), Swipe(Icons.Rounded.Delete, onDelete, isGone = true)),
-        toEnd = listOfNotNull(
-            Swipe(Icons.AutoMirrored.Rounded.Reply, onReply),
-            Swipe(if (entry.task == null) Icons.Rounded.TaskAlt else Icons.Rounded.RemoveDone, ::toggleTask)
-                .takeIf { entry.isNote },
+        toStart = listOf(
+            Swipe(Icons.Rounded.Tag, stringResource(R.string.tag), tagged, onTagged, onTag, pull = tagPull),
+            Swipe(
+                icon = Icons.Rounded.Delete,
+                label = delete,
+                color = MaterialTheme.colorScheme.error,
+                iconColor = MaterialTheme.colorScheme.onError,
+                onSwiped = onDelete,
+                isGone = true,
+            ),
         ),
-        color = tagColor(entry.tag, TagTone.Swipe),
-        iconColor = if (entry.tag == null) MaterialTheme.colorScheme.onSecondaryContainer else Color.White,
+        toEnd = listOfNotNull(
+            Swipe(Icons.AutoMirrored.Rounded.Reply, reply, tagged, onTagged, onReply),
+            if (entry.isNote) Swipe(
+                icon = if (entry.task == null) Icons.Rounded.TaskAlt else Icons.Rounded.RemoveDone,
+                label = stringResource(if (entry.task == null) R.string.task else R.string.no_task),
+                color = grey,
+                iconColor = onGrey,
+                onSwiped = ::toggleTask,
+            ) else null,
+        ),
+        open = openSwipe,
         modifier = Modifier
             .padding(bottom = 8.dp)
             .semantics {

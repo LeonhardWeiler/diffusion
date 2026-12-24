@@ -673,6 +673,12 @@ private fun EntryList(
         }
     }
 
+    val openSwipe = remember { OpenSwipe() }
+
+    LaunchedEffect(listState, isSelecting) {
+        snapshotFlow { listState.isScrollInProgress }.collect { openSwipe.close() }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         state = listState,
@@ -716,6 +722,7 @@ private fun EntryList(
                                 onReply = { onReply(row.entry) },
                                 onTag = { if (!changer.release()) chooseTag(isHeld = false) },
                                 tagPull = Pull(onStart = { chooseTag(isHeld = true) }, changer::pull, onLeave = { changer.wheel = null }),
+                                openSwipe = openSwipe,
                                 onDelete = { onDelete(row.entry) },
                                 onDue = { onPicking(path) },
                                 onTask = { task ->
