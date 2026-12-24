@@ -1,5 +1,6 @@
 package io.github.leonhardweiler.diffusion
 
+import io.github.leonhardweiler.diffusion.data.index.Drawn
 import io.github.leonhardweiler.diffusion.data.index.Entry
 import io.github.leonhardweiler.diffusion.data.index.Links
 import io.github.leonhardweiler.diffusion.data.index.StreamRow
@@ -18,6 +19,7 @@ import io.github.leonhardweiler.diffusion.data.index.splitTag
 import io.github.leonhardweiler.diffusion.data.index.streamOf
 import io.github.leonhardweiler.diffusion.data.index.tagNamed
 import io.github.leonhardweiler.diffusion.data.index.titled
+import io.github.leonhardweiler.diffusion.data.index.withBox
 import io.github.leonhardweiler.diffusion.data.index.withReply
 import io.github.leonhardweiler.diffusion.data.index.writtenIn
 import io.github.leonhardweiler.diffusion.data.index.NoteHeader
@@ -93,6 +95,19 @@ class StreamTest {
         assertEquals("Wall\ndry white paint then grey, https://a.at/x", entry.text)
         assertEquals(listOf("white paint", "grey"), entry.refs.map { entry.text.substring(it.range) })
         assertEquals(listOf("https://a.at/x"), entry.webLinks.map { entry.text.substring(it.range) })
+    }
+
+    @Test
+    fun a_box_in_the_stream_is_ticked_in_its_file() {
+        val before = "---\ntask: open\n---\n\n# - [ ] title\n\n  - [ ] a ]\n```\n- [ ] code\n```\n1. [X] b\n\n* [ ] c [ ]\n"
+        val shown = entryOf(header("2026-12-22 12.00.00.md"), Written(noon, true), before)
+
+        assertEquals(listOf(Drawn.Open, Drawn.Done, Drawn.Open), shown.looks.drawn.map { it.drawn })
+        assertEquals(before.replace("- [ ] a", "- [x] a"), withBox(before, 0, isTicked = true))
+        assertEquals(before.replace("[X]", "[ ]"), withBox(before, 1, isTicked = false))
+        assertEquals(before.replace("* [ ] c", "* [x] c"), withBox(before, 2, isTicked = true))
+        assertEquals(before, withBox(before, 0, isTicked = false))
+        assertEquals(before, withBox(before, 3, isTicked = true))
     }
 
     @Test

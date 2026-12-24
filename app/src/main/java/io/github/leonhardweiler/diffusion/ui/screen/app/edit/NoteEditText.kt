@@ -297,7 +297,7 @@ internal class NoteEditText(
 
         val edge = with(ink.density) { 8.dp.toPx() }
         text.getSpans(start, end, SignSpan::class.java)
-            .find { (it.drawn == Drawn.Open || it.drawn == Drawn.Done) && at.x < rightOf(it) + edge }
+            .find { it.drawn?.isBox == true && at.x < rightOf(it) + edge }
             ?.let { box -> return { vm.toggleBox(text.getSpanStart(box) until text.getSpanEnd(box)) } }
 
         if (at.x > layout.getLineRight(line)) return null

@@ -168,13 +168,27 @@ fun renderedIn(fileName: String, text: String, dense: Boolean): Rendered {
     return marked.rendered(dense)
 }
 
+/** The heading of [text], which is the title, and what the stream renders of the rest. */
+private fun headingAndRest(text: String): Pair<String?, String> {
+    val heading = text.lineSequence().first().takeIf { it.startsWith("# ") }
+    return heading to text.removePrefix(heading.orEmpty()).trim()
+}
+
+/** The box number [box] of those that the stream shows of [file], a Markdown file, is ticked or not. */
+fun withBox(file: String, box: Int, isTicked: Boolean): String {
+    val rest = headingAndRest(splitHead(file).second.trim()).second
+    val sign = markdownMarked(rest).signs.filter { it.drawn?.isBox == true }.getOrNull(box) ?: return file
+    val at = file.trimEnd().length - rest.length + rest.indexOf(']', sign.range.first) - 1
+
+    return file.replaceRange(at, at + 1, if (isTicked) "x" else " ")
+}
+
 /** [head] is the start of the file, or null if it is no text. */
 fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
     if (head == null) return Entry(header.relativePath, written, title = fileTitle(header.fileName), text = "", isNote = false)
 
     val text = splitHead(head).second.trim()
-    val firstLine = text.lineSequence().first()
-    val heading = if (firstLine.startsWith("# ")) firstLine else null
+    val (heading, rest) = headingAndRest(text)
 
     val ownName = datedName.matchEntire(header.nameWithoutExtension())
         ?.groupValues?.last()?.trim()
@@ -183,7 +197,7 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
     val title = heading?.let { renderedIn(header.fileName, it, dense = false).text.trim() }
         ?: ownName.takeUnless { it.isEmpty() || it.all(Char::isDigit) }
 
-    val (shown, looks, links) = renderedIn(header.fileName, text.removePrefix(heading.orEmpty()).trim(), dense = title != null)
+    val (shown, looks, links) = renderedIn(header.fileName, rest, dense = title != null)
 
     return Entry(
         relativePath = header.relativePath,

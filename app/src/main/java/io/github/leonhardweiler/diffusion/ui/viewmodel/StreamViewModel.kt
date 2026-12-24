@@ -49,6 +49,7 @@ import io.github.leonhardweiler.diffusion.data.index.tagged
 import io.github.leonhardweiler.diffusion.data.index.tagsOf
 import io.github.leonhardweiler.diffusion.data.index.titled
 import io.github.leonhardweiler.diffusion.data.index.taskOf
+import io.github.leonhardweiler.diffusion.data.index.withBox
 import io.github.leonhardweiler.diffusion.data.index.withFiles
 import io.github.leonhardweiler.diffusion.data.index.withRecognised
 import io.github.leonhardweiler.diffusion.data.index.withReply
@@ -307,6 +308,12 @@ class StreamViewModel : ViewModel() {
                 .onSuccess {
                     withContext(Dispatchers.Main) { taskChanged(relativePath, before, task) }
                 }
+        }
+    }
+
+    fun startTick(relativePath: String, box: Int, isTicked: Boolean) {
+        storageManager.startWrite {
+            withContext(Dispatchers.IO) { storageManager.changeNote(relativePath) { withBox(it, box, isTicked) } }
         }
     }
 
