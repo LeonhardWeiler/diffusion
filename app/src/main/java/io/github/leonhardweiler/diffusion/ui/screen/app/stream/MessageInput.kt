@@ -38,8 +38,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.leonhardweiler.diffusion.R
 import io.github.leonhardweiler.diffusion.data.index.Entry
-import io.github.leonhardweiler.diffusion.data.index.linksMarked
-import io.github.leonhardweiler.diffusion.ui.screen.app.edit.Marks
 import io.github.leonhardweiler.diffusion.ui.screen.app.edit.rememberMarkedText
 import io.github.leonhardweiler.diffusion.manager.Attached
 import io.github.leonhardweiler.diffusion.ui.component.CustomDropDown
@@ -109,7 +107,7 @@ internal fun MessageInput(
                 .onFocusChanged { if (it.isFocused) onFocus() }
                 .padding(top = 12.dp, bottom = 12.dp),
             state = draft,
-            outputTransformation = rememberMarkedText(remember { Marks(::linksMarked) }, rememberRefTargets(entries, own = null)),
+            outputTransformation = rememberMarkedText(rememberRefTargets(entries, own = null)),
             lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             textStyle = MaterialTheme.typography.bodyLarge.copy(

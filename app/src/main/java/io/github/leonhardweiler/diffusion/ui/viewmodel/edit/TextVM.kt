@@ -1,7 +1,5 @@
 package io.github.leonhardweiler.diffusion.ui.viewmodel.edit
 
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -9,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -19,6 +16,7 @@ import io.github.leonhardweiler.diffusion.data.index.Note
 import io.github.leonhardweiler.diffusion.data.index.Task
 import io.github.leonhardweiler.diffusion.data.index.filesOf
 import io.github.leonhardweiler.diffusion.data.index.linksMarked
+import io.github.leonhardweiler.diffusion.data.index.markdownMarked
 import io.github.leonhardweiler.diffusion.data.index.newDueIn
 import io.github.leonhardweiler.diffusion.data.index.splitHead
 import io.github.leonhardweiler.diffusion.data.index.taskOf
@@ -28,7 +26,6 @@ import io.github.leonhardweiler.diffusion.data.index.withTask
 import io.github.leonhardweiler.diffusion.manager.ExtensionType
 import io.github.leonhardweiler.diffusion.manager.extensionType
 import io.github.leonhardweiler.diffusion.manager.git.mergeTexts
-import io.github.leonhardweiler.diffusion.ui.viewmodel.viewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -55,7 +52,8 @@ internal fun saveDelayMillis(length: Int): Long {
         .coerceAtMost(MAX_SAVE_DEBOUNCE_MS)
 }
 
-open class TextVM(private var openedNote: Note) : ViewModel() {
+/** [opened] is the text of [openedNote] without its head. */
+class TextVM(private var openedNote: Note, private val opened: Marked, private val isMarkdown: Boolean) : ViewModel() {
     private val repo = MyApp.appModule.activeRepo
     private val storageManager = repo.storageManager
 
@@ -69,11 +67,11 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
     val fileName = openedNote.fileName
 
     /** The task, the link and the files, which are in the file but not in [content]. */
-    private var head = splitHead(openedNote.content).first
+    private var head = openedNote.content.dropLast(opened.text.length)
 
-    val openedText = openedNote.content.drop(head.length)
+    val openedText = opened.text
 
-    val content = TextFieldState(openedText, TextRange(0))
+    val content = NoteContent(openedText)
 
     private val _task = mutableStateOf(taskOf(openedNote.content))
     val task: State<Task?> get() = _task
@@ -82,9 +80,10 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
 
     private fun text() = head + content.text
 
-    open val inputTransformation: InputTransformation? = null
+    fun marked(text: String) = if (text == opened.text) opened else mark(text, isMarkdown)
 
-    open val mark: (String) -> Marked = ::linksMarked
+    /** What goes on by itself after typing turned [before] into [after]. */
+    fun continued(before: String, after: String, caret: Int) = if (isMarkdown) markdownSmartEdit(before, after, caret) else null
 
     init {
         viewModelScope.launch {
@@ -102,7 +101,7 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
     /** [box] holds the brackets of a task in a list. */
     fun toggleBox(box: IntRange) {
         val at = content.text.indexOf(']', box.first) - 1
-        content.edit { replace(at, at + 1, if (content.text[at] == ' ') "x" else " ") }
+        content.edit(TextEdit(at, at + 1, if (content.text[at] == ' ') "x" else " "))
         saveNow()
     }
 
@@ -130,15 +129,13 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
         _task.value = taskOf(text)
 
         val edit = replacementBetween(content.text, body)
-        if (edit.start < edit.end || edit.text.isNotEmpty()) {
-            content.edit { replace(edit.start, edit.end, edit.text) }
-        }
+        if (edit.start < edit.end || edit.text.isNotEmpty()) content.edit(edit)
     }
 
     /** A task moves only if its text names another date than before, not if somebody corrects a typo. */
     private fun followDate() {
         val task = _task.value?.takeUnless { it.isDone } ?: return
-        val body = content.text.toString()
+        val body = content.text
         if (body == datedText) return
 
         newDueIn(datedText, body, LocalDateTime.now())?.let { due ->
@@ -204,14 +201,22 @@ open class TextVM(private var openedNote: Note) : ViewModel() {
     }
 }
 
+private fun mark(text: String, isMarkdown: Boolean) = if (isMarkdown) markdownMarked(text) else linksMarked(text)
+
+private class Opened(val note: Note, val marked: Marked, val isMarkdown: Boolean)
+
 private class OpeningVM(relativePath: String) : ViewModel() {
-    var note by mutableStateOf<Note?>(null)
+    var opened by mutableStateOf<Opened?>(null)
     var isMissing by mutableStateOf(false)
 
     init {
         viewModelScope.launch {
-            note = MyApp.appModule.activeRepo.storageManager.openNote(relativePath)
-            isMissing = note == null
+            val note = MyApp.appModule.activeRepo.storageManager.openNote(relativePath)
+            if (note == null) isMissing = true
+            else opened = withContext(Dispatchers.Default) {
+                val isMarkdown = extensionType(note.fileExtension().text) == ExtensionType.Markdown
+                Opened(note, mark(splitHead(note.content).second, isMarkdown), isMarkdown)
+            }
         }
     }
 }
@@ -222,15 +227,5 @@ fun textViewModel(relativePath: String, onMissing: () -> Unit): TextVM? {
     val opening = viewModel { OpeningVM(relativePath) }
     LaunchedEffect(opening.isMissing) { if (opening.isMissing) onMissing() }
 
-    return opening.note?.let {
-        viewModel<TextVM>(
-            factory = viewModelFactory {
-                when (extensionType(it.fileExtension().text)) {
-                    ExtensionType.Markdown -> MarkDownVM(it)
-                    else -> TextVM(it)
-                }
-            }
-        )
-    }
+    return opening.opened?.let { viewModel { TextVM(it.note, it.marked, it.isMarkdown) } }
 }
-

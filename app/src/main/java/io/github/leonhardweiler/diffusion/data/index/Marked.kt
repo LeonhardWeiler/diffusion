@@ -4,7 +4,7 @@ enum class Look { Title, Heading, Subheading, Bold, Italic, Struck, Code, CodeBl
 
 enum class Drawn { Bullet, Open, Done, Quote, Line }
 
-/** Seen as [shown] while nobody writes in its line. What is [drawn] lies on each letter of [shown]. */
+/** Seen as [shown] while nobody writes in its line, or [isAlways]. What is [drawn] lies on each letter of [shown]. */
 data class Mark(
     val range: IntRange,
     val shown: String = "",
@@ -37,30 +37,13 @@ class Marked(
     val styled: List<Styled> = emptyList(),
     val links: List<Link> = emptyList(),
     val lines: List<OwnLine> = emptyList(),
-) {
-    /** The text field copies the whole text for almost every sign that is replaced, on every key. */
-    val isHeavy = signs.size.toLong() * text.length > MAX_COPIED_CHARS
-
-    /** Whole lines, for a heavy text instead of [lines]: Android reads all styles of a paragraph for each line it draws. */
-    val blocks by lazy {
-        buildList {
-            var start = 0
-            while (start < text.length) {
-                val end = text.indexOf('\n', start + BLOCK_CHARS).let { if (it == -1) text.length else it }
-                add(OwnLine(start until end))
-                start = end + 1
-            }
-        }
-    }
-}
+)
 
 private const val EM = "\u2003"
 private const val EM_WITH_SPACING = 1.03f
 private const val TAB = 4
 private const val SPACES_PER_LEVEL = 2
 private const val MAX_TABLE_CHARS = 40
-private const val MAX_COPIED_CHARS = 2_000_000L
-private const val BLOCK_CHARS = 2000
 
 private val fence = Regex("""^ {0,3}(`{3,}|~{3,})[^`]*$""")
 private val heading = Regex("""^(#{1,6})[ \t]+(?=\S)""")
@@ -89,6 +72,72 @@ fun linksMarked(text: String): Marked {
     return Marked(text, refs.map { it.mark() }, links = refs + webLinksIn(text, refs))
 }
 
+/** Lines that are read together: a block of code, a table or 1 line. */
+private class Block(val lines: List<IntRange>, val ticks: String? = null, val isClosed: Boolean = false) {
+    val range get() = lines.first().first..lines.last().last
+}
+
+private fun blocksOf(text: String): List<Block> {
+    val all = buildList {
+        var start = 0
+        while (start <= text.length) {
+            val end = text.indexOf('\n', start).let { if (it == -1) text.length else it }
+            add(start until end)
+            start = end + 1
+        }
+    }
+    fun hasBar(i: Int): Boolean {
+        for (at in all[i]) if (text[at] == '|') return true
+        return false
+    }
+    fun ticksOf(i: Int) = if (text.mayBeFence(all[i])) fence.find(text.substring(all[i]))?.groupValues?.get(1) else null
+
+    return buildList {
+        var i = 0
+        while (i < all.size) {
+            val ticks = ticksOf(i)
+            val block = when {
+                ticks != null -> {
+                    val closing = (i + 1 until all.size).find { at ->
+                        text.mayBeFence(all[at]) && text.substring(all[at]).trim().let { it.length >= ticks.length && it.all(ticks[0]::equals) }
+                    }
+                    Block(all.subList(i, (closing ?: all.lastIndex) + 1), ticks, isClosed = closing != null)
+                }
+                i + 1 < all.size && hasBar(i) && hasBar(i + 1) && tableLine.matches(text.substring(all[i + 1])) ->
+                    Block(all.subList(i, (i until all.size).find { !hasBar(it) || ticksOf(it) != null } ?: all.size))
+                else -> Block(all.subList(i, i + 1))
+            }
+            add(block)
+            i += block.lines.size
+        }
+    }
+}
+
+private fun String.mayBeFence(line: IntRange): Boolean {
+    for (at in line) if (!this[at].isWhitespace()) return this[at] == '`' || this[at] == '~'
+    return false
+}
+
+/** The whole blocks that [from]..[to] touches. */
+fun blocksAround(text: String, from: Int, to: Int): IntRange {
+    val touched = blocksOf(text).filter { it.range.last + 1 >= from && it.range.first <= to }
+    return touched.first().range.first..touched.last().range.last + 1
+}
+
+/** What has to be read again in [after], where [start]..[newEnd] took the place of [start]..[end] in [before]. */
+fun changedBlocks(before: String, after: String, start: Int, end: Int, newEnd: Int): IntRange {
+    fun fences(text: String, to: Int) = linesAround(text, start, to).let { text.substring(it.first, it.last) }
+        .lineSequence().any { it.mayBeFence(it.indices) && ("```" in it || "~~~" in it) }
+
+    if (fences(before, end) || fences(after, newEnd)) return 0..after.length
+
+    // the line above is the head of a table if this one is made its second
+    fun around(text: String, to: Int) = blocksAround(text, maxOf(linesAround(text, start, to).first - 1, 0), to)
+    val old = around(before, end)
+    val new = around(after, newEnd)
+    return minOf(old.first, new.first)..maxOf(old.last + after.length - before.length, new.last)
+}
+
 fun markdownMarked(text: String): Marked = Marking(text).run()
 
 private fun Ref.mark() = Mark(range, label, isAlways = true)
@@ -104,14 +153,11 @@ private class Marking(private val text: String) {
     private val taken = refs.mapTo(mutableListOf()) { it.range }
 
     fun run(): Marked {
-        val all = rangesOfLines()
-        var i = 0
-        while (i < all.size) {
-            val opening = fence.find(text.substring(all[i]))
-            i += when {
-                opening != null -> codeBlock(all, i, opening.groupValues[1])
-                i + 1 < all.size && '|' in text.substring(all[i]) && isTableLine(all[i + 1]) -> table(all, i)
-                else -> 1.also { line(all[i]) }
+        blocksOf(text).forEach { block ->
+            when {
+                block.ticks != null -> codeBlock(block)
+                block.lines.size > 1 -> table(block.lines)
+                else -> line(block.lines.single())
             }
         }
 
@@ -119,35 +165,14 @@ private class Marking(private val text: String) {
         return Marked(text, signs.sortedWith(bySource), styled, links, lines)
     }
 
-    private fun rangesOfLines() = buildList {
-        var start = 0
-        while (start <= text.length) {
-            val end = text.indexOf('\n', start).let { if (it == -1) text.length else it }
-            add(start until end)
-            start = end + 1
-        }
+    private fun codeBlock(block: Block) {
+        signs += Mark(block.lines.first())
+        if (block.isClosed) signs += Mark(block.lines.last())
+        styled += Styled(block.range, Look.CodeBlock)
+        taken += block.range
     }
 
-    private fun codeBlock(all: List<IntRange>, first: Int, ticks: String): Int {
-        val closing = (first + 1 until all.size).find {
-            val content = text.substring(all[it]).trim()
-            content.length >= ticks.length && content.all { letter -> letter == ticks[0] }
-        }
-        val last = closing ?: all.lastIndex
-        val range = all[first].first..all[last].last
-
-        signs += Mark(all[first])
-        if (closing != null) signs += Mark(all[closing])
-        styled += Styled(range, Look.CodeBlock)
-        taken += range
-        return last - first + 1
-    }
-
-    private fun isTableLine(range: IntRange) =
-        text.substring(range).let { '|' in it && tableLine.matches(it) }
-
-    private fun table(all: List<IntRange>, first: Int): Int {
-        val rows = all.drop(first).takeWhile { '|' in text.substring(it) }
+    private fun table(rows: List<IntRange>) {
         val range = rows.first().first..rows.last().last
         styled += Styled(range, Look.Table)
         signs += Mark(rows[1], EM, Drawn.Line)
@@ -166,7 +191,6 @@ private class Marking(private val text: String) {
                 signs += Mark(end until end, " ".repeat(widths[column] - shownLength(cell)))
             }
         }
-        return rows.size
     }
 
     /** Without the spaces around them. The bars at both ends of the row are not shown. */
@@ -295,28 +319,50 @@ private class Marking(private val text: String) {
     }
 }
 
-/** [text] is what is seen of [marked]: its [signs] are replaced, while [veiled] ones are in it and must not be seen. */
-class Shown(
-    val text: String,
-    val marked: Marked,
-    val signs: List<Mark>,
-    val veiled: List<Mark>,
-    private val starts: IntArray,
-) {
+/**
+ * For a field, which can only draw something on letters: without the signs that have none.
+ * They are in tables, and what they show is on the bar next to them.
+ */
+fun Marked.signsOnLetters(): List<Mark> = buildList {
+    var waiting = ""
+    var at = 0
+    fun flush() {
+        if (waiting.isNotEmpty()) add(Mark(at..at, waiting + text[at]))
+        waiting = ""
+    }
+
+    signs.forEach { sign ->
+        if (sign.range.first != at) flush()
+        at = sign.range.first
+        when {
+            !sign.range.isEmpty() -> add(sign)
+            sign.shown.isEmpty() -> {}
+            text.getOrNull(at) == '|' -> waiting += sign.shown
+            else -> {
+                val bar = if (lastOrNull()?.range?.last == at - 1) removeAt(lastIndex) else Mark(at - 1..at - 1, text[at - 1].toString())
+                add(bar.copy(shown = bar.shown + sign.shown))
+            }
+        }
+    }
+    flush()
+}
+
+/** [text] is what is seen of [marked]: its signs are replaced. */
+class Shown(val text: String, val marked: Marked, private val starts: IntArray) {
     val looks by lazy {
         Looks(
             styled = marked.styled.map { it.copy(range = range(it.range)) }.filterNot { it.range.isEmpty() },
             lines = marked.lines.map { it.copy(range = range(it.range)) },
-            drawn = (signs + veiled).mapNotNull { sign -> sign.drawn?.let { Drawing(letters(sign), it) } },
+            drawn = marked.signs.mapNotNull { sign -> sign.drawn?.let { Drawing(letters(sign), it) } },
         )
     }
 
     /** Where [offset] of the source is. */
     fun offset(offset: Int): Int {
-        val i = signs.binarySearch { if (it.range.first < offset) -1 else 1 }.inv() - 1
+        val i = marked.signs.binarySearch { if (it.range.first < offset) -1 else 1 }.inv() - 1
         if (i < 0) return offset
 
-        val (range, shown) = signs[i]
+        val (range, shown) = marked.signs[i]
         val end = range.last + 1
         return starts[i] + if (offset >= end) shown.length + offset - end else minOf(offset - range.first, shown.length)
     }
@@ -333,21 +379,18 @@ fun linesAround(text: CharSequence, from: Int, to: Int): IntRange {
     return start..end
 }
 
-/** The signs in [written] are seen as they are. */
-fun Marked.shownIn(written: IntRange?): Shown {
-    val (hidden, veiled) = signs.filter { it.isAlways || written == null || it.range.first !in written }
-        .partition { it.isAlways || !isHeavy }
-    val starts = IntArray(hidden.size)
+fun Marked.shown(): Shown {
+    val starts = IntArray(signs.size)
     val shown = StringBuilder()
     var end = 0
 
-    hidden.forEachIndexed { i, sign ->
+    signs.forEachIndexed { i, sign ->
         shown.append(text, end, sign.range.first)
         starts[i] = shown.length
         shown.append(sign.shown)
         end = sign.range.last + 1
     }
-    return Shown(shown.append(text, end, text.length).toString(), this, hidden, veiled, starts)
+    return Shown(shown.append(text, end, text.length).toString(), this, starts)
 }
 
 private val blankLines = Regex("""(?<=\n)(?:[ \t]*\n)+""")
@@ -359,9 +402,9 @@ fun Marked.rendered(dense: Boolean): Rendered {
         val block = codeBlocks.find { sign.range.first in it.range }
         val start = if (block != null && sign.range.first > block.range.first) sign.range.first - 1 else sign.range.first
         val end = if (block != null && start == block.range.first) minOf(sign.range.last + 1, text.lastIndex) else sign.range.last
-        sign.copy(range = start..end, isAlways = true)
+        sign.copy(range = start..end)
     }
-    val blank = if (dense) blankLines.findAll(text).map { Mark(it.range, isAlways = true) }.toList() else emptyList()
+    val blank = if (dense) blankLines.findAll(text).map { Mark(it.range) }.toList() else emptyList()
 
     // an empty line in front of a fence, or a fence behind a fence, share a line break
     var free = 0
@@ -371,7 +414,7 @@ fun Marked.rendered(dense: Boolean): Rendered {
         sign.copy(range = start until free)
     }
 
-    val shown = Marked(text, apart, styled, links, lines).shownIn(null)
+    val shown = Marked(text, apart, styled, links, lines).shown()
     if (shown.text.isBlank() && shown.looks.drawn.isEmpty()) return Rendered(text, Looks(), emptyList())
 
     return Rendered(

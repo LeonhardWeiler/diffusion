@@ -182,20 +182,16 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 ## Editor
 
 - No save button: `TextVM` saves after a pause in typing, on leave, `ON_STOP` and `onCleared`.
-- The text lives in a `TextFieldState`; list continuation is an `InputTransformation`, so only typing
-  triggers it. `MarkdownEditingTest` pins `markdownSmartEdit`. Change the test first.
+- List continuation follows only what somebody types, never an edit of the app. `MarkdownEditingTest` pins it. Change the test first.
 - There is no switch between reading and writing: Markdown is typed as it is and seen rendered as soon as the caret is in another line.
   The large editor is the card on the whole screen, so what belongs to an entry is on top in both.
-- `Marked` says what a text looks like, `rememberMarkedText` shows it in the field. The file never changes for it.
-- The field copies the whole text for almost every sign that is replaced, on every key. In a text too heavy for that (`Marked.isHeavy`) the signs stay in and are only made invisible,
-  so its lists have no hanging indent and its tables are not lined up. It is cut into blocks, because Android reads all styles of a paragraph for each line it draws.
-- Selected lines keep their signs, because Compose copies what is seen, not what is in the state.
-- A line with its own indent or height is a paragraph of its own. The line breaks around it are replaced by U+200B, as they would be drawn as empty lines.
-- What is drawn (boxes, bullets, bars) lies on an em space in the text, so the caret and the wrapping need no exception.
+- The field is Android's `EditText` inside Compose (`NoteEditText`), because it breaks and draws only the lines that changed. A Compose text field does so with the whole text on every key.
+- `Marked` says what a text looks like, `spansOf` shows it. The text in the field is the text of the file: a sign is only drawn as something else, so copying, offsets and undo need no exception.
+- A key reads and marks only the blocks it touches (`changedBlocks`). `MarkedTest` pins that this gives the same as reading the whole text.
+- Android breaks the lines again for each span that is pushed on by a letter in front of it. `NoteText` keeps this away from the layout by the name of a hidden class.
+  If Android renames that class, typing in a long note is slow again but still right.
+- Whoever opens a note reads it first: the field has the focus and the keyboard, but no caret and takes no input until the text was tapped.
 - A table wider than 40 letters is not lined up, as a line of the field cannot scroll sideways.
-- The column scrolls, not the field. `Modifier.caretIntoView` swallows all `bringIntoView`
-  requests; `caretRectOf` computes the caret. The field is a `BasicTextField`.
-  A field that scrolls itself types no faster: Compose draws every line either way.
 
 ## Navigation & UI
 

@@ -2,18 +2,22 @@ package io.github.leonhardweiler.diffusion
 
 import io.github.leonhardweiler.diffusion.data.index.Drawn
 import io.github.leonhardweiler.diffusion.data.index.Look
+import io.github.leonhardweiler.diffusion.data.index.Marked
 import io.github.leonhardweiler.diffusion.data.index.Ref
 import io.github.leonhardweiler.diffusion.data.index.WebLink
+import io.github.leonhardweiler.diffusion.data.index.changedBlocks
 import io.github.leonhardweiler.diffusion.data.index.linesAround
 import io.github.leonhardweiler.diffusion.data.index.linksMarked
 import io.github.leonhardweiler.diffusion.data.index.markdownMarked
 import io.github.leonhardweiler.diffusion.data.index.rendered
-import io.github.leonhardweiler.diffusion.data.index.shownIn
+import io.github.leonhardweiler.diffusion.data.index.shown
+import io.github.leonhardweiler.diffusion.data.index.signsOnLetters
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class MarkedTest {
-    private fun shown(text: String, written: IntRange? = null) = markdownMarked(text).shownIn(written)
+    private fun shown(text: String) = markdownMarked(text).shown()
 
     private fun looks(text: String) =
         markdownMarked(text).styled.map { it.look to text.substring(it.range) }
@@ -59,27 +63,40 @@ class MarkedTest {
     }
 
     @Test
-    fun the_written_line_shows_its_signs() {
-        val marked = markdownMarked("# a\n**b**\n- c")
-        fun shown(from: Int, to: Int) = marked.shownIn(linesAround(marked.text, from, to)).text
+    fun a_sign_without_letters_lies_on_the_next_one() {
+        val marked = markdownMarked("|a|b|\n|-|-|\n|cde| f|")
 
-        assertEquals("a\n**b**\n\u2003c", shown(5, 5))
-        assertEquals("# a\nb\n\u2003c", shown(3, 3))
-        assertEquals(marked.text, shown(0, marked.text.length))
-        assertEquals(4..9, linesAround(marked.text, 4, 9))
+        assertEquals(
+            listOf("|" to "", "|" to "   | ", "|" to "", "|-|-|" to "\u2003", "|" to "", "|" to " |", " " to " ", "|" to ""),
+            marked.signsOnLetters().map { marked.text.substring(it.range) to it.shown },
+        )
+        assertEquals(4..9, linesAround("# a\n**b**\n- c", 4, 9))
     }
 
     @Test
-    fun a_heavy_text_replaces_only_links() {
-        val line = "- **b** [[x.md|y]]\n"
-        val marked = markdownMarked(line.repeat(1000))
-        val shown = marked.shownIn(line.indices)
-        val second = shown.veiled.first()
+    fun only_the_blocks_of_a_change_are_read_again() {
+        val random = Random(1)
+        val pieces = listOf("a", "|", "-", "```", "~~~", "`", "\n", "\n", "\n", " ", "**", "# ", "|-|\n", "a|b\n", "- [ ] ", "[[x.md|y]]")
+        fun some(max: Int) = List(random.nextInt(max)) { pieces.random(random) }.joinToString("")
+        fun Marked.all(from: Int) = signs.map { Triple(it.range.first + from, it.range.last + from, it.shown to it.drawn) } +
+            styled.map { Triple(it.range.first + from, it.range.last + from, it.look) } +
+            lines.map { Triple(it.range.first + from, it.range.last + from, it.look to it.indent) }
 
-        assertEquals("- **b** y\n".repeat(1000), shown.text)
-        assertEquals("- ", shown.text.substring(shown.range(second.range)))
-        assertEquals("-", shown.text.substring(shown.looks.drawn.first().range))
-        assertEquals(marked.text, marked.blocks.joinToString("\n") { marked.text.substring(it.range) })
+        repeat(20_000) {
+            val before = some(30)
+            val start = random.nextInt(before.length + 1)
+            val end = minOf(before.length, start + random.nextInt(4))
+            val typed = some(3)
+            val after = before.replaceRange(start, end, typed)
+            val again = changedBlocks(before, after, start, end, start + typed.length)
+
+            val old = markdownMarked(before)
+            val kept = old.all(0).filter { it.first < again.first } +
+                old.all(after.length - before.length).filter { it.first > again.last }
+            val read = markdownMarked(after.substring(again.first, again.last)).all(again.first)
+
+            assertEquals(markdownMarked(after).all(0).toSet(), (kept + read).toSet(), "$before -> $after")
+        }
     }
 
     @Test
@@ -144,6 +161,6 @@ class MarkedTest {
             listOf("d.md", "https://www.a.org", "https://b.org"),
             markdownMarked(text).links.map { if (it is Ref) it.fileName else (it as WebLink).url },
         )
-        assertEquals("**a** b", linksMarked("**a** [[x.md|b]]").shownIn(0..5).text)
+        assertEquals("**a** b", linksMarked("**a** [[x.md|b]]").shown().text)
     }
 }
