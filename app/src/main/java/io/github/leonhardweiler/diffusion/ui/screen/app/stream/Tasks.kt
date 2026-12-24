@@ -29,6 +29,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,18 +59,23 @@ import java.time.ZoneOffset
 
 private const val FAILED_MS = 3_000L
 
+/** Changes at once, and back to [isDone] if the file could not be written. */
+@Composable
+internal fun rememberTick(isDone: Boolean): MutableState<Boolean> {
+    val tick = remember(isDone) { mutableStateOf(isDone) }
+    LaunchedEffect(tick, tick.value) {
+        if (tick.value != isDone) {
+            delay(FAILED_MS)
+            tick.value = isDone
+        }
+    }
+    return tick
+}
+
 @Composable
 internal fun DoneBox(task: Task, onTask: (Task) -> Unit) {
     val done = stringResource(R.string.done)
-
-    // at once, and back if the file could not be written
-    var isTicked by remember(task) { mutableStateOf(task.isDone) }
-    LaunchedEffect(task, isTicked) {
-        if (isTicked != task.isDone) {
-            delay(FAILED_MS)
-            isTicked = task.isDone
-        }
-    }
+    var isTicked by rememberTick(task.isDone)
 
     Checkbox(
         modifier = Modifier.semantics { contentDescription = done },

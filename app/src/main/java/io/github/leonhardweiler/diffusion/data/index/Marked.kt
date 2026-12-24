@@ -2,7 +2,11 @@ package io.github.leonhardweiler.diffusion.data.index
 
 enum class Look { Title, Heading, Subheading, Bold, Italic, Struck, Code, CodeBlock, Table }
 
-enum class Drawn { Bullet, Open, Done, Quote, Line }
+enum class Drawn {
+    Bullet, Open, Done, Quote, Line;
+
+    val isBox get() = this == Open || this == Done
+}
 
 /** Seen as [shown] while nobody writes in its line, or [isAlways]. What is [drawn] lies on each letter of [shown]. */
 data class Mark(

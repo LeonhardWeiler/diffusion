@@ -224,6 +224,7 @@ internal fun EntryRow(
     onDelete: () -> Unit,
     onDue: () -> Unit,
     onTask: (Task?) -> Unit,
+    onTick: (box: Int, isTicked: Boolean) -> Unit,
     onGoTo: (fileName: String) -> Unit,
     onFile: (Entry) -> Unit,
     pathOf: (Entry) -> String,
@@ -338,7 +339,7 @@ internal fun EntryRow(
                     maxLines = maxLines,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
-                ) else if (entry.text.isNotEmpty()) NoteText(entry.text, entry.looks, message.refs + entry.webLinks, words, maxLines, onGoTo)
+                ) else if (entry.text.isNotEmpty()) NoteText(entry.text, entry.looks, message.refs + entry.webLinks, words, maxLines, onTick, onGoTo)
 
                 if (photos.isNotEmpty()) PhotoGrid(photos, pathOf, onFile)
 

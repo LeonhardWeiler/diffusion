@@ -79,6 +79,7 @@ Compose UI (ui/screen/**)  ->  ViewModels (ui/viewmodel/**)
 - Dates and tags inside a link belong to the other entry and are ignored.
 - The stream renders the start of a note with the same `Marked` as the card, once while it is read, and searches what it shows: the address behind the name of a web link is not found.
   All headings have one size there, and a titled note has no blank lines.
+- A box in the stream is ticked where it is, without opening the note. The file finds it by its number, so what the stream reads of a file and `withBox` have to start at the same letter.
 - A date in the text is offered, never applied. The due date of an open task moves only when the date in the text itself changed,
   so a corrected typo does not overwrite a date picked by hand.
 - Ticking off or dating rewrites the one file like any edit, through `startWrite`.

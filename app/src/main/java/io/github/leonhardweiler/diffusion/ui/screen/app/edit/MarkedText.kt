@@ -32,6 +32,7 @@ import io.github.leonhardweiler.diffusion.data.index.shown
 import io.github.leonhardweiler.diffusion.ui.screen.app.stream.refStyle
 
 internal const val CODE_ALPHA = 0.07f
+internal val BOX_SIDE = 17.dp
 
 internal fun spanOf(look: Look) = when (look) {
     Look.Title -> SpanStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -64,7 +65,7 @@ internal fun rememberMarkedText(targets: Set<String>): OutputTransformation {
     }
 }
 
-/** What stands for the signs and is no letter. */
+/** What stands for the signs and is no letter, without the boxes. */
 internal fun DrawScope.drawSigns(
     looks: Looks,
     layout: TextLayoutResult,
@@ -93,9 +94,9 @@ internal fun DrawScope.drawSigns(
         sign.range.forEach letters@{ letter ->
             if (letter >= end) return@letters
             val box = layout.getBoundingBox(letter)
-            when (val drawn = sign.drawn) {
+            when (sign.drawn) {
                 Drawn.Bullet -> drawCircle(color, radius = 2.5.dp.toPx(), center = box.center)
-                Drawn.Open, Drawn.Done -> drawCheckBox(box, drawn == Drawn.Done, color, accent, onAccent)
+                Drawn.Open, Drawn.Done -> {}
                 Drawn.Line -> drawLine(
                     color = color.copy(alpha = 0.3f),
                     start = Offset(0f, box.center.y),
@@ -118,7 +119,7 @@ internal fun DrawScope.drawSigns(
 }
 
 internal fun DrawScope.drawCheckBox(at: Rect, isDone: Boolean, color: Color, accent: Color, onAccent: Color) {
-    val side = 17.dp.toPx()
+    val side = BOX_SIDE.toPx()
     val start = Offset(at.left, at.center.y - side / 2)
     val corner = CornerRadius(4.dp.toPx())
     val line = 2.dp.toPx()

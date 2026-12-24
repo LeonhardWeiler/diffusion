@@ -729,6 +729,7 @@ private fun EntryList(
                                     onPicking(null)
                                     vm.startTask(path, row.entry.task, task)
                                 },
+                                onTick = { box, isTicked -> vm.startTick(path, box, isTicked) },
                                 onGoTo = onGoTo,
                                 onFile = onFile,
                                 pathOf = vm::absolutePath,

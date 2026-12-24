@@ -1,11 +1,16 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -15,6 +20,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
@@ -22,8 +31,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import io.github.leonhardweiler.diffusion.data.index.Drawing
+import io.github.leonhardweiler.diffusion.data.index.Drawn
 import io.github.leonhardweiler.diffusion.data.index.Link
 import io.github.leonhardweiler.diffusion.data.index.Look
 import io.github.leonhardweiler.diffusion.data.index.Looks
@@ -31,12 +43,17 @@ import io.github.leonhardweiler.diffusion.data.index.Ref
 import io.github.leonhardweiler.diffusion.data.index.WebLink
 import io.github.leonhardweiler.diffusion.data.index.placesOf
 import io.github.leonhardweiler.diffusion.helper.openUrlInBrowser
+import io.github.leonhardweiler.diffusion.ui.screen.app.edit.BOX_SIDE
 import io.github.leonhardweiler.diffusion.ui.screen.app.edit.CODE_ALPHA
+import io.github.leonhardweiler.diffusion.ui.screen.app.edit.drawCheckBox
 import io.github.leonhardweiler.diffusion.ui.screen.app.edit.drawSigns
 import io.github.leonhardweiler.diffusion.ui.screen.app.edit.spanOf
+import kotlin.math.roundToInt
 
 /** The ends of a line that is a paragraph of its own: a line break there would be drawn as an empty line. */
 private const val NO_BREAK = '\u200B'
+
+private val BOX_EDGE = 8.dp
 
 /** The first [maxLines] of [text] with its [looks], its [links] and the marked [words]. */
 @Composable
@@ -46,6 +63,7 @@ internal fun NoteText(
     links: List<Link>,
     words: List<String>,
     maxLines: Int,
+    onTick: (box: Int, isTicked: Boolean) -> Unit,
     onGoTo: (fileName: String) -> Unit,
 ) {
     val linkStyle = refStyle()
@@ -104,20 +122,51 @@ internal fun NoteText(
         }
     }
 
-    Text(
-        text = shown,
-        modifier = Modifier.fillMaxWidth().drawBehind {
-            layout?.let {
-                drawSigns(looks, it, color, accent, onAccent)
-                drawMore(it, color)
+    val boxes = remember(looks) { looks.drawn.filter { it.drawn.isBox } }
+    val ticks = boxes.mapIndexed { box, sign -> key(box) { rememberTick(sign.drawn == Drawn.Done) } }
+
+    Box {
+        Text(
+            text = shown,
+            modifier = Modifier.fillMaxWidth().drawBehind {
+                layout?.let {
+                    drawSigns(looks, it, color, accent, onAccent)
+                    boxes.forEachIndexed { box, sign ->
+                        it.placeOf(sign)?.let { place -> drawCheckBox(place, ticks[box].value, color, accent, onAccent) }
+                    }
+                    drawMore(it, color)
+                }
+            },
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { layout = it },
+            style = MaterialTheme.typography.bodyLarge,
+        )
+
+        boxes.forEachIndexed { box, sign ->
+            val place = layout?.takeIf { it.layoutInput.text == shown }?.placeOf(sign) ?: return@forEachIndexed
+            val line = shown.text.substring(sign.range.last + 1).substringBefore('\n').substringBefore(NO_BREAK).trim()
+            var isTicked by ticks[box]
+
+            with(LocalDensity.current) {
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset((place.left - BOX_EDGE.toPx()).roundToInt(), place.top.roundToInt()) }
+                        .size(BOX_SIDE + BOX_EDGE * 2, place.height.toDp())
+                        .toggleable(isTicked, interactionSource = null, indication = null, role = Role.Checkbox) {
+                            isTicked = it
+                            onTick(box, it)
+                        }
+                        .semantics { contentDescription = line },
+                )
             }
-        },
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-        onTextLayout = { layout = it },
-        style = MaterialTheme.typography.bodyLarge,
-    )
+        }
+    }
 }
+
+/** Null if the text is cut before [sign]. */
+private fun TextLayoutResult.placeOf(sign: Drawing) =
+    if (sign.range.first < getLineEnd(lineCount - 1, visibleEnd = true)) getBoundingBox(sign.range.first) else null
 
 /** The text has no ellipsis of its own if it is cut between 2 paragraphs. */
 private fun DrawScope.drawMore(layout: TextLayoutResult, color: Color) {
