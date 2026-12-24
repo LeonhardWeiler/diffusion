@@ -78,7 +78,7 @@ internal fun OfferStrip(
     modifier: Modifier = Modifier,
 ) {
     val word = rememberTypedTag(vm.draft)
-    val refs = rememberRefOffers(vm.draft, vm.entries.collectAsState().value, own = null)
+    val refs = rememberRefOffers(vm.draft, vm.entries.collectAsState().value)
     val due by remember(vm, formats) { derivedStateOf { dueIn(vm.draft.text, formats.now) } }
 
     val offer = when {
@@ -110,7 +110,7 @@ internal fun OfferStrip(
             Box(Modifier.fillMaxWidth()) {
                 when (offered) {
                     is Offer.Tags -> TagSuggestions(vm.draft, offered.word, vm.tags.collectAsState().value)
-                    is Offer.Refs -> RefButtons(vm.draft, offered.entries)
+                    is Offer.Refs -> RefButtons(offered.entries, onPick = vm.draft::insertRef)
                     is Offer.Date -> DueOffer(offered.due, formats, vm.isTask.value) { vm.isTask.value = it }
                     Offer.Filters -> FilterOffers(vm, results, formats)
                     Offer.Shown -> ShownButtons(stream, shown, onShow)

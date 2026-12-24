@@ -2,7 +2,6 @@ package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import io.github.leonhardweiler.diffusion.helper.openUrlInBrowser
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -28,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -36,14 +33,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -58,13 +51,12 @@ import io.github.leonhardweiler.diffusion.data.index.messageNamed
 import io.github.leonhardweiler.diffusion.data.index.newDueIn
 import io.github.leonhardweiler.diffusion.data.index.tagOf
 import io.github.leonhardweiler.diffusion.ui.component.SimpleIcon
-import io.github.leonhardweiler.diffusion.ui.screen.app.edit.GenericTextField
+import io.github.leonhardweiler.diffusion.ui.screen.app.edit.NoteField
 import io.github.leonhardweiler.diffusion.ui.viewmodel.StreamViewModel
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.TextVM
 import io.github.leonhardweiler.diffusion.ui.theme.TagTone
 import io.github.leonhardweiler.diffusion.ui.theme.tagColor
 import io.github.leonhardweiler.diffusion.ui.viewmodel.edit.textViewModel
-import kotlinx.coroutines.flow.drop
 
 private const val DIM = 0.6f
 
@@ -263,43 +255,26 @@ private fun CardText(
     // null until the text was tapped: it is read first, in the small card with the keyboard already open.
     // Only a new text opens large, and it goes on being written.
     var caret by rememberSaveable { mutableStateOf(if (isLarge) vm.content.text.length else null) }
-    val wantsFocus = hasFocus && (!isLarge || caret != null)
-    val focusManager = LocalFocusManager.current
-    val focusRequester = remember { FocusRequester() }
     val context = LocalContext.current
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.saveNow()
     }
 
-    LaunchedEffect(isLarge) {
-        if (isLarge && caret == null) focusManager.clearFocus()
-    }
-
-    LaunchedEffect(wantsFocus) {
-        if (wantsFocus) focusRequester.requestFocus()
-    }
-
-    LaunchedEffect(vm) {
-        caret?.let { vm.content.edit { selection = TextRange(it.coerceAtMost(length)) } }
-
-        snapshotFlow { vm.content.selection }.drop(1).collect { caret = it.end }
-    }
-
-    GenericTextField(
+    NoteField(
         vm = vm,
-        scrollState = rememberScrollState(),
-        modifier = modifier,
-        fieldModifier = Modifier.focusRequester(focusRequester),
+        modifier = modifier.fillMaxWidth(),
         words = words,
-        hasCaret = caret != null,
+        caret = caret,
+        onCaret = { caret = it },
+        wantsFocus = hasFocus && (!isLarge || caret != null),
+        isRead = isLarge && caret == null,
         onLink = { link ->
             when (link) {
                 is Ref -> onGoTo(link.fileName)
                 is WebLink -> openUrlInBrowser(context, link.url)
             }
         },
-        onText = { caret = vm.content.selection.end },
     )
 
     if (caret != null) RefOffers(vm.content, vm.entries.collectAsState().value, vm.fileName)
