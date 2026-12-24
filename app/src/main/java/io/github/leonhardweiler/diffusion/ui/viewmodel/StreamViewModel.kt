@@ -1,7 +1,7 @@
 package io.github.leonhardweiler.diffusion.ui.viewmodel
 
 import kotlinx.coroutines.flow.MutableStateFlow
-import io.github.leonhardweiler.diffusion.data.index.plain
+import io.github.leonhardweiler.diffusion.data.index.renderedIn
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
@@ -595,7 +595,7 @@ class StreamViewModel : ViewModel() {
 
         toResult {
             if (file.fileSize() > LIMIT_FILE_SIZE) null
-            else plain(readable(splitHead(file.readText()).second.trim()).first, dense = entry.title != null).first
+            else renderedIn(entry.fileName, splitHead(file.readText()).second.trim(), dense = entry.title != null).text
         }
             .onFailure { Log.w(TAG, "could not read ${entry.relativePath}") }
             .getOrNull()

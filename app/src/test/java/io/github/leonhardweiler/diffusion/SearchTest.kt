@@ -42,7 +42,7 @@ class SearchTest {
         isCut: Boolean = false,
         files: List<Entry> = emptyList(),
     ) = Entry(
-        path, Written(today.minusDays(daysAgo).atTime(12, 0), exact = true), title, text, isNote, task, isCut, files = files,
+        path, Written(today.minusDays(daysAgo).atTime(12, 0), exact = true), title, text, isNote = isNote, task = task, isCut = isCut, files = files,
     )
 
     private val entries = listOf(

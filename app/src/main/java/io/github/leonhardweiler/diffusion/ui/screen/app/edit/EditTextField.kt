@@ -122,9 +122,9 @@ fun GenericTextField(
             val current = currentLayout() ?: return null
             val line = current.getLineForVerticalPosition(position.y)
 
-            return shown.drawn.find { sign ->
+            return (shown.signs + shown.veiled).find { sign ->
                 if (sign.drawn != Drawn.Open && sign.drawn != Drawn.Done) return@find false
-                val letter = shown.letters(sign).first
+                val letter = shown.offset(sign.range.first)
                 current.getLineForOffset(letter) == line &&
                     position.x < current.getBoundingBox(letter).right + boxEdge &&
                     position.y in current.getLineTop(line)..current.getLineBottom(line)
@@ -229,7 +229,10 @@ fun GenericTextField(
                     Box(
                         Modifier
                             .padding(TextFieldDefaults.contentPaddingWithoutLabel())
-                            .drawBehind { currentLayout()?.let { drawSigns(shown, it, color, accent, onAccent) } }
+                            .drawBehind { currentLayout()?.let { 
+                                    // a veiled sign takes no room
+                                    drawSigns(shown.looks, it, color, accent, onAccent, quoteInset = if (shown.veiled.isEmpty()) 4.dp else (-8).dp)
+                                } }
                     ) { text() }
                 },
             )

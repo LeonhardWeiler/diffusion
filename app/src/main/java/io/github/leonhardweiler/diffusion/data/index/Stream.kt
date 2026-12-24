@@ -18,7 +18,7 @@ private val datedName = Regex("""^(\d{4})-(\d{2})-(\d{2})(?: (\d{2})\.(\d{2})\.(
 data class Written(val at: LocalDateTime, val exact: Boolean)
 
 /**
- * [title] and [text] are [plain].
+ * [title] and [text] are without the signs of Markdown, [looks] is what they stood for in [text].
  * [isCut] if the file goes on behind [text], [excerpt] is shown instead of it, [refs] are the links in it.
  * [replyTo], [linksTo] and [fileNames] are file names, [linksTo] of all links in the file.
  * [files] are those of [fileNames] that are there, once [holdingFiles] has put them in.
@@ -29,6 +29,7 @@ data class Entry(
     val written: Written,
     val title: String?,
     val text: String,
+    val looks: Looks = Looks(),
     val isNote: Boolean,
     val task: Task? = null,
     val isCut: Boolean = false,
@@ -49,7 +50,7 @@ data class Entry(
     /** Written under a title, unlike a message. */
     val isLong: Boolean get() = isNote && title != null
     val firstLine: String
-        get() = title ?: text.lineSequence().first().ifEmpty { fileNames.firstOrNull()?.let(::fileTitle).orEmpty() }
+        get() = title ?: text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty().ifEmpty { fileNames.firstOrNull()?.let(::fileTitle).orEmpty() }
 
     /** Without what the links are called, as those are words of other entries. */
     val ownText: String
@@ -161,29 +162,10 @@ fun writtenIn(fileName: String): Written? {
 fun writtenAt(millis: Long, zone: ZoneId = ZoneId.systemDefault()) =
     Written(LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone), exact = true)
 
-private val headingSign = Regex("""^#{1,6} +(?=\S)""", RegexOption.MULTILINE)
-private val bold = Regex("""(?<![\w*])\*\*(?=[^\s*])[^*\n]*(?<=[^\s*])\*\*(?![\w*])""")
-private val blankLines = Regex("""(?<=\n)(?:[ \t]*\n)+""")
-
-/** [text] without the signs for headings and bold and, if it is [dense], without blank lines. [refs] move along. */
-fun plain(text: String, refs: List<Ref> = emptyList(), dense: Boolean): Pair<String, List<Ref>> {
-    val cuts = (
-        headingSign.findAll(text).map { it.range } +
-            bold.findAll(text).flatMap { listOf(it.range.first..it.range.first + 1, it.range.last - 1..it.range.last) } +
-            if (dense) blankLines.findAll(text).map { it.range } else emptySequence()
-        ).sortedBy { it.first }.toList()
-
-    val shown = buildString {
-        var end = 0
-        cuts.forEach {
-            append(text, end, it.first)
-            end = it.last + 1
-        }
-        append(text, end, text.length)
-    }
-    fun moved(offset: Int) = offset - cuts.sumOf { (minOf(offset, it.last + 1) - it.first).coerceAtLeast(0) }
-
-    return shown to refs.map { it.copy(range = moved(it.range.first) until moved(it.range.last + 1)) }
+/** What the stream shows of the [text] of a note. A titled one is [dense]. */
+fun renderedIn(fileName: String, text: String, dense: Boolean): Rendered {
+    val marked = if (fileName.endsWith(".md", ignoreCase = true)) markdownMarked(text) else linksMarked(text)
+    return marked.rendered(dense)
 }
 
 /** [head] is the start of the file, or null if it is no text. */
@@ -198,22 +180,22 @@ fun entryOf(header: NoteHeader, written: Written, head: String?): Entry {
         ?.groupValues?.last()?.trim()
         ?: header.nameWithoutExtension()
 
-    val title = heading?.let { plain(readable(it).first, dense = false).first.trim() }
+    val title = heading?.let { renderedIn(header.fileName, it, dense = false).text.trim() }
         ?: ownName.takeUnless { it.isEmpty() || it.all(Char::isDigit) }
 
-    val (labelled, labels) = readable(text.removePrefix(heading.orEmpty()).trim())
-    val (shown, refs) = plain(labelled, labels, dense = title != null)
+    val (shown, looks, links) = renderedIn(header.fileName, text.removePrefix(heading.orEmpty()).trim(), dense = title != null)
 
     return Entry(
         relativePath = header.relativePath,
         written = written,
         title = title,
         text = shown,
+        looks = looks,
         isNote = true,
         task = taskOf(head),
         replyTo = replyOf(head),
-        refs = refs,
-        webLinks = webLinksIn(shown, refs),
+        refs = links.filterIsInstance<Ref>(),
+        webLinks = links.filterIsInstance<WebLink>(),
         linksTo = refsIn(text).mapTo(HashSet()) { it.fileName },
         fileNames = filesOf(head),
     )
