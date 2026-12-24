@@ -1,21 +1,27 @@
 package io.github.leonhardweiler.diffusion.ui.screen.app.stream
 
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -23,59 +29,61 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.sign
 
-private val Near = 88.dp
-private const val FAR = 0.6f
+private val SlotWidth = 58.dp
+private val CircleSize = 36.dp
+private val IconSize = 18.dp
+private val EntryShift = 22.dp
+private const val ENTRY_SCALE = 0.78f
+
+/** So much further than the buttons a swipe has to go at least to run the first one. */
+private val MinStretch = 44.dp
+private const val FULL = 0.58f
+private val ArmedRange = 20.dp
+
+private const val OPENS_FROM = 0.42f
+private const val TOSS_SECONDS = 0.05f
+private const val STIFFNESS = 470f
 
 /** A side without a swipe gives way only a little. */
 private const val RESISTANCE = 0.15f
-
-/** A flick is enough from this part of the short way on. */
-private const val FLUNG_FROM = 0.35f
-private val FlungAt = 200.dp
-
-private const val ARMED_SCALE = 0.8f
-private const val ARM_MS = 220
-private const val AWAY_MS = 180
+private const val AWAY_MS = 220
 private const val FAILED_MS = 1_000L
 
 /** So far up or down, and further than to the side, the finger chooses instead of swiping on. */
 private val PullSlop = 16.dp
 
-private val PillGap = 6.dp
-private val PillInset = 4.dp
-private val PillRadius = 28.dp
-private val IconSize = 24.dp
-
-private val Overshoot = CubicBezierEasing(0.34f, 1.8f, 0.64f, 1f)
-
 /** [isGone] if the row leaves with it. */
 internal class Swipe(
     val icon: ImageVector,
+    val label: String,
+    val color: Color,
+    val iconColor: Color,
     val onSwiped: () -> Unit,
     val isGone: Boolean = false,
     val pull: Pull? = null,
@@ -84,47 +92,97 @@ internal class Swipe(
 /** For a swipe that chooses something with up and down while it is held. */
 internal class Pull(val onStart: () -> Unit, val onPull: (dy: Float) -> Unit, val onLeave: () -> Unit)
 
+/** Only 1 row at a time shows its buttons. */
+internal class OpenSwipe {
+    private var close: (() -> Unit)? = null
+
+    fun take(by: () -> Unit) {
+        if (close !== by) close?.invoke()
+        close = by
+    }
+
+    fun close() {
+        close?.invoke()
+        close = null
+    }
+}
+
+/** Where a row stays that was let go at [offset], having rested at [from]. The buttons are [start] and [end] wide. */
+internal fun restOf(from: Float, offset: Float, velocity: Float, start: Float, end: Float): Float {
+    val moved = offset - from + velocity * TOSS_SECONDS
+
+    return when {
+        from < 0f -> if (moved < start * OPENS_FROM) -start else 0f
+        from > 0f -> if (-moved < end * OPENS_FROM) end else 0f
+        offset < 0f && -moved > start * OPENS_FROM -> -start
+        offset > 0f && moved > end * OPENS_FROM -> end
+        else -> 0f
+    }
+}
+
 /**
- * Follows the finger, and a pill in [color] fills the room that this leaves.
- * The first of [toStart] and [toEnd] is for a short way, the second for a long one.
+ * A short swipe uncovers the buttons of [toStart] or [toEnd], a long one runs the first of them.
  * [content] gets the modifier of the part that slides.
  */
 @Composable
 internal fun Swipeable(
     toStart: List<Swipe>,
     toEnd: List<Swipe>,
-    color: Color,
-    iconColor: Color,
+    open: OpenSwipe,
     modifier: Modifier = Modifier,
     content: @Composable (Modifier) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val slot = with(density) { SlotWidth.toPx() }
+    val minStretch = with(density) { MinStretch.toPx() }
+    val pullSlop = with(density) { PullSlop.toPx() }
 
     var offset by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableIntStateOf(0) }
-    var armed by remember { mutableStateOf<Int?>(null) }
-    val scale = remember { Animatable(1f) }
+    var shown by remember { mutableIntStateOf(0) }
+    var isArmed by remember { mutableStateOf(false) }
+    var restedAt by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
 
-    // since the armed swipe was reached
-    var reachedFrom by remember { mutableFloatStateOf(0f) }
+    var armedFrom by remember { mutableFloatStateOf(0f) }
     var pulled by remember { mutableFloatStateOf(0f) }
     var isPulling by remember { mutableStateOf(false) }
 
-    val near = with(density) { Near.toPx() }
-    val flungAt = with(density) { FlungAt.toPx() }
-
     fun side(at: Float) = if (at < 0f) toStart else toEnd
+    fun fullAt(buttons: Int) = maxOf(buttons * slot + minStretch, width * FULL)
 
-    fun reachedAt(at: Float): Int? =
-        side(at).indices.lastOrNull { abs(at) >= if (it == 0) near else maxOf(near, width * FAR) }
+    fun move(to: Float) {
+        offset = to
+        shown = sign(to).toInt()
+    }
 
-    fun pullOf(at: Float, index: Int?) = index?.let(side(at)::getOrNull)?.pull
-    val currentPull by rememberUpdatedState { pullOf(offset, armed) }
-    val pullSlop = with(density) { PullSlop.toPx() }
+    fun settle(at: Float, velocity: Float = 0f) {
+        settling?.cancel()
+        settling = scope.launch {
+            animate(offset, at, velocity, spring(stiffness = STIFFNESS)) { value, _ -> move(value) }
+        }
+    }
 
-    val icons = (toStart + toEnd).map { rememberVectorPainter(it.icon) }
+    val close = remember { { settle(0f) } }
+
+    fun run(swipe: Swipe) {
+        if (!swipe.isGone) {
+            swipe.onSwiped()
+            return close()
+        }
+        settling?.cancel()
+        settling = scope.launch {
+            animate(offset, sign(offset) * width, animationSpec = tween(AWAY_MS, easing = EaseOutCubic)) { value, _ -> move(value) }
+            swipe.onSwiped()
+            // back if it is still there
+            delay(FAILED_MS)
+            settle(0f)
+        }
+    }
+
+    val currentPull by rememberUpdatedState { if (isArmed) side(offset).first().pull else null }
 
     Box(
         modifier = modifier
@@ -141,76 +199,149 @@ internal fun Swipeable(
 
                         pulled += dy
                         if (isPulling) pull.onPull(dy)
-                        else isPulling = abs(pulled) > maxOf(pullSlop, abs(offset - reachedFrom))
+                        else isPulling = abs(pulled) > maxOf(pullSlop, abs(offset - armedFrom))
                     } while (change.pressed)
                 }
             }
             .draggable(
                 state = rememberDraggableState { delta ->
                     if (isPulling) return@rememberDraggableState
-                    val before = pullOf(offset, armed)
-                    offset = (offset + if (side(offset + delta).isEmpty()) delta * RESISTANCE else delta)
-                        .coerceIn(-width.toFloat(), width.toFloat())
 
-                    val reached = reachedAt(offset)
-                    if (reached != armed) {
-                        haptics.performHapticFeedback(
-                            if (reached == null) HapticFeedbackType.SegmentTick
-                            else HapticFeedbackType.GestureThresholdActivate
-                        )
-                        armed = reached
-                        reachedFrom = offset
-                        pulled = 0f
+                    val next = offset + if (side(offset + delta).isEmpty()) delta * RESISTANCE else delta
+                    move(next.coerceIn(if (restedAt > 0f) 0f else -width.toFloat(), if (restedAt < 0f) 0f else width.toFloat()))
 
-                        before?.onLeave()
-                        pullOf(offset, reached)?.onStart()
-                        scope.launch {
-                            if (reached != null) scale.snapTo(1f)
-                            scale.animateTo(if (reached == null) 1f else ARMED_SCALE, tween(ARM_MS, easing = Overshoot))
-                        }
-                    }
+                    val swipes = side(offset)
+                    val isReached = swipes.isNotEmpty() && abs(offset) >= fullAt(swipes.size)
+                    if (isReached == isArmed) return@rememberDraggableState
+
+                    isArmed = isReached
+                    armedFrom = offset
+                    pulled = 0f
+                    haptics.performHapticFeedback(
+                        if (isReached) HapticFeedbackType.GestureThresholdActivate else HapticFeedbackType.SegmentTick
+                    )
+                    swipes.firstOrNull()?.pull?.let { if (isReached) it.onStart() else it.onLeave() }
                 },
                 orientation = Orientation.Horizontal,
-                onDragStopped = { velocity ->
-                    val isFlung = abs(velocity) > flungAt && velocity * offset > 0f && abs(offset) > near * FLUNG_FROM
-                    val swipe = side(offset).getOrNull(armed ?: if (isFlung) 0 else -1)
-
-                    if (swipe?.isGone == true) {
-                        animate(offset, if (offset < 0f) -width.toFloat() else width.toFloat(), animationSpec = tween(AWAY_MS)) { value, _ ->
-                            offset = value
-                        }
-                        swipe.onSwiped()
-                        // back if it is still there
-                        delay(FAILED_MS)
-                    } else swipe?.onSwiped?.invoke()
-
-                    animate(offset, 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium)) { value, _ -> offset = value }
-                    armed = null
-                    scale.snapTo(1f)
+                onDragStarted = {
+                    settling?.cancel()
+                    restedAt = when {
+                        offset < 0f && offset <= -toStart.size * slot * OPENS_FROM -> offset
+                        offset > 0f && offset >= toEnd.size * slot * OPENS_FROM -> offset
+                        else -> 0f
+                    }
+                    open.take(close)
                 },
-            )
-            .drawBehind {
-                val shown = armed ?: 0
-                val index = if (offset < 0f) shown else toStart.size + shown
-                if (offset != 0f) icons.getOrNull(index)?.let { drawPill(offset, color, iconColor, it, IconSize * scale.value) }
-            },
+                onDragStopped = { velocity ->
+                    if (isArmed) {
+                        isArmed = false
+                        run(side(offset).first())
+                    } else settle(restOf(restedAt, offset, velocity, toStart.size * slot, toEnd.size * slot), velocity)
+                },
+            ),
     ) {
+        if (shown != 0) Buttons(
+            swipes = if (shown < 0) toStart else toEnd,
+            isAtEnd = shown < 0,
+            uncovered = { abs(offset) },
+            fullAt = ::fullAt,
+            onClick = ::run,
+        )
+
         content(Modifier.graphicsLayer { translationX = offset })
+
+        if (shown != 0) Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { translationX = offset }
+                .pointerInput(Unit) { detectTapGestures { close() } }
+        )
     }
 }
 
-private fun DrawScope.drawPill(offset: Float, color: Color, iconColor: Color, icon: Painter, iconSize: Dp) {
-    val pill = Size(abs(offset) - PillGap.toPx(), size.height - 2 * PillInset.toPx())
-    if (pill.width <= 0f || pill.height <= 0f) return
+/** The first one lies next to the row and grows with it, the second one disappears below it. */
+@Composable
+private fun BoxScope.Buttons(
+    swipes: List<Swipe>,
+    isAtEnd: Boolean,
+    uncovered: () -> Float,
+    fullAt: (buttons: Int) -> Float,
+    onClick: (Swipe) -> Unit,
+) {
+    val towardsRow = if (isAtEnd) -1 else 1
 
-    val left = if (offset > 0f) 0f else size.width - pill.width
-    val top = PillInset.toPx()
-    drawRoundRect(color, Offset(left, top), pill, CornerRadius(minOf(pill.height / 2, PillRadius.toPx())))
+    Box(Modifier.matchParentSize()) {
+        swipes.asReversed().forEachIndexed { fromEdge, swipe ->
+            val isFirst = fromEdge == swipes.lastIndex
 
-    val side = iconSize.toPx()
-    clipRect(left, top, left + pill.width, top + pill.height) {
-        translate(left + (pill.width - side) / 2, top + (pill.height - side) / 2) {
-            with(icon) { draw(Size(side, side), colorFilter = ColorFilter.tint(iconColor)) }
+            Column(
+                modifier = Modifier
+                    .align(if (isAtEnd) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(horizontal = SlotWidth * fromEdge)
+                    .width(SlotWidth)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        val slot = SlotWidth.toPx()
+                        val all = swipes.size * slot
+                        val entered = if (fromEdge == 0) part(uncovered(), 8.dp.toPx(), slot * 0.72f)
+                        else part(uncovered(), slot * 0.55f, all * 0.85f)
+                        val stretch = (uncovered() - all).coerceAtLeast(0f)
+
+                        alpha = if (isFirst) entered else entered * (1f - part(uncovered(), all, fullAt(swipes.size)))
+                        translationX = towardsRow * ((if (isFirst) 0f else stretch) - (1f - entered) * EntryShift.toPx())
+                        scaleX = ENTRY_SCALE + (1f - ENTRY_SCALE) * entered
+                        scaleY = scaleX
+                    }
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { onClick(swipe) },
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(CircleSize)
+                        .drawBehind {
+                            val stretch = if (isFirst) (uncovered() - swipes.size * SlotWidth.toPx()).coerceAtLeast(0f) else 0f
+                            drawRoundRect(
+                                color = swipe.color,
+                                topLeft = Offset(if (isAtEnd) -stretch else 0f, 0f),
+                                size = Size(size.width + stretch, size.height),
+                                cornerRadius = CornerRadius(size.height / 2),
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        modifier = Modifier
+                            .size(IconSize)
+                            .graphicsLayer {
+                                if (!isFirst) return@graphicsLayer
+                                val full = fullAt(swipes.size)
+                                val stretch = (uncovered() - swipes.size * SlotWidth.toPx()).coerceAtLeast(0f)
+                                translationX = towardsRow * stretch * (0.5f + 0.5f * part(uncovered(), full, full + ArmedRange.toPx()))
+                            },
+                        imageVector = swipe.icon,
+                        contentDescription = null,
+                        tint = swipe.iconColor,
+                    )
+                }
+                Text(
+                    modifier = Modifier.graphicsLayer {
+                        val full = fullAt(swipes.size)
+                        val stretch = (uncovered() - swipes.size * SlotWidth.toPx()).coerceAtLeast(0f)
+                        alpha = 1f - if (isFirst) part(uncovered(), full - 24.dp.toPx(), full)
+                        else part(stretch, 0f, (SlotWidth - CircleSize).toPx())
+                        if (isFirst) translationX = towardsRow * stretch / 2
+                    },
+                    text = swipe.label,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
+
+/** How far [at] is on the way [from]..[to]. */
+private fun part(at: Float, from: Float, to: Float) = ((at - from) / (to - from)).coerceIn(0f, 1f)
